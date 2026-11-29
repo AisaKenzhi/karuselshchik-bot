@@ -1,0 +1,140 @@
+{
+  "project": "Garage_404_pilot",
+  "title": "Нано-поисковик чермета",
+  "format": {
+    "aspect": "9:16",
+    "resolution": "1080x1920",
+    "fps": 30,
+    "duration_sec": 45
+  },
+  "style": {
+    "positive": "2D adult animation style, thick clean ink outlines, flat cel shading with subtle gradients, expressive cartoon facial expressions, detailed gritty background art, hand-drawn aesthetic",
+    "negative": "photorealistic, 3D render, CGI, anime, manga, chibi, thin sketchy lines, watercolor, clean modern Apple office, bright daylight, minimalist, stock photo"
+  },
+  "assets": {
+    "characters_sheet": "assets/characters_sheet.png",
+    "location_plate": "assets/garage_404.png"
+  },
+  "characters": {
+    "lekha": {
+      "anchor": "slim pale young man in his early 20s, slouched posture, messy spiky black hair, heavy dark bags under tired half-closed eyes, cynical deadpan expression, wearing an oversized faded dark olive-green hoodie with hands in pockets, worn dark charcoal jeans with ripped knees, black canvas sneakers, bulky black gaming headphones resting around his neck",
+      "voice": "tired, monotone, sarcastic, low pitch"
+    },
+    "sanya": {
+      "anchor": "sturdy broad-shouldered man in his late 20s with rugged stubble and a wide enthusiastic grin, wearing a dark grey baseball cap, dirty charcoal mechanic overalls stained with grease over a worn olive-grey t-shirt, heavy brown work boots, red-handled screwdriver and pliers sticking out of his overall pockets",
+      "voice": "energetic, loud, optimistic, raspy baritone"
+    },
+    "klava": {
+      "role": "garage AI assistant, old car-radio speaker",
+      "voice": "robotic, crackling, passive-aggressive"
+    }
+  },
+  "scenes": [
+    {
+      "id": 1,
+      "time": "0:00-0:07",
+      "camera": "lekha_desk",
+      "action": "Lekha slouches at the desk typing, cold green-blue monitor light; Sanya soldering at warm workbench in background, sparks flying",
+      "lines": [
+        {
+          "who": "lekha",
+          "text": "Так, Саня... Я дообучил нейронку на поиск уязвимостей в смарт-контрактах. Мы сможем находить баги и получать за это легальные гранты."
+        }
+      ],
+      "sfx": [
+        "fast keyboard typing",
+        "PC fan hum",
+        "transformer hum"
+      ],
+      "keyframe": "assets/kf1_lekha_desk.png"
+    },
+    {
+      "id": 2,
+      "time": "0:07-0:15",
+      "camera": "two_shot_conflict",
+      "action": "Sharp camera push-in; Sanya bursts into frame from the workbench, gesturing with pliers, triumphantly raising a homemade device: rusty case, washing-machine rotor, blue tape, blinking red bulb",
+      "lines": [
+        {
+          "who": "sanya",
+          "text": "Лёха, какие гранты?! Мелко плаваешь! Я тут к твоей проге подключил ротор от стиралки и старый радар-детектор! Теперь это не просто софт, это... Самосборный Нано-Поисковик Чермета!"
+        }
+      ],
+      "sfx": [
+        "toggle switch click",
+        "motor buzz"
+      ],
+      "keyframe": "assets/kf2_two_shot.png"
+    },
+    {
+      "id": 3,
+      "time": "0:15-0:25",
+      "camera": "lekha_closeup",
+      "action": "Lekha slowly turns his head, mix of skepticism, exhaustion and horror",
+      "lines": [
+        {
+          "who": "lekha",
+          "text": "Саня, ты подключил ИИ... к лому? И зачем там радар?"
+        },
+        {
+          "who": "sanya",
+          "offscreen": true,
+          "text": "Чтобы он чуял ржавчину сквозь землю в радиусе километра! Запускай деплой, Лёха! Бабки ждут!"
+        }
+      ],
+      "sfx": [
+        "quiet fan hum",
+        "occasional mouse clicks"
+      ],
+      "keyframe": "assets/kf3_lekha_closeup.png"
+    },
+    {
+      "id": 4,
+      "time": "0:25-0:35",
+      "camera": "sanya_workbench",
+      "action": "The device vibrates wildly, jumping on the bench, blue sparks; monitors glitch, ceiling bulb flickers",
+      "lines": [
+        {
+          "who": "sanya",
+          "text": "Пошел контакт! О, смотри, калибруется!"
+        },
+        {
+          "who": "klava",
+          "text": "Обнаружено... критическое скопление... железа. Начать... принудительное... извлечение..."
+        }
+      ],
+      "sfx": [
+        "rising low-frequency electromagnet hum",
+        "short-circuit crackle"
+      ],
+      "keyframe": "assets/kf4_sanya_workbench.png"
+    },
+    {
+      "id": 5,
+      "time": "0:35-0:45",
+      "camera": "establishing_wide + camera shake",
+      "action": "Garage gates buckle inward; all metal objects fly off shelves toward the device; motorcycle tips; Sanya braces the bench, Lekha ducks covering his head; blackout at 0:43",
+      "lines": [
+        {
+          "who": "lekha",
+          "text": "ВЫРУБАЙ! ОН ПРИТЯГИВАЕТ ГАРАЖ СОСЕДА!"
+        },
+        {
+          "who": "sanya",
+          "text": "Не могу! Изоленту заклинило, а WD-40 улетела к соседу! Но тяга-то... ТЯГА БЕШЕНАЯ!"
+        },
+        {
+          "who": "lekha",
+          "whisper": true,
+          "text": "...я уволюсь"
+        }
+      ],
+      "sfx": [
+        "metal gate groan and bang",
+        "debris clatter",
+        "bucket rolling on concrete",
+        "blackout thud"
+      ],
+      "keyframe": "assets/kf5_chaos_wide.png"
+    }
+  ]
+}

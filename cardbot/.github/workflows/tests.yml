@@ -1,0 +1,38 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ffmpeg для кружков
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Зависимости
+        run: pip install -e ".[dev,whisper]"
+
+      - name: Линтер
+        run: ruff check src tests
+
+      - name: Быстрые тесты (юниты, разметка текста, квоты, инлайн)
+        run: pytest -m "not slow"
+
+      - name: Интеграционные тесты (ffmpeg, whisper)
+        run: pytest -m slow
+        env:
+          HF_HUB_DISABLE_XET: "1"

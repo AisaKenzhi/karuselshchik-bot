@@ -1,0 +1,74 @@
+/* WorthIt? global mobile rules (loaded from index.html; tokens come from index.css).
+   Every sizing rule here is wrapped in :where() (zero specificity) so component and
+   design-system classes always win; compact controls are excluded explicitly. */
+
+/* All inputs are at least 16px so mobile browsers never zoom on focus. */
+input,
+textarea,
+select,
+body input[class],
+body textarea[class],
+body select[class] {
+  font-size: 16px;
+}
+
+/* Hero price keeps its 48px display size (beats the 16px rule above). */
+body input.price-hero[class] {
+  font-size: 3rem;
+}
+
+/* Comfortable field height for plain form fields. The hero price input and pill
+   inputs own their heights and are exempt. */
+:where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        .price-hero
+      ):not(.pill-input),
+    select,
+    textarea:not(.pill-input)
+  ) {
+  min-height: 3rem;
+}
+
+/* Primary buttons get a 48px touch target with an active press scale. Compact
+   controls (pills, chips, round icon buttons, header controls, text links, dock
+   items, language segments) and switches/checkboxes/radios keep their own sizes. */
+:where(
+    button:not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not(
+        [data-no-touch]
+      ):not(.glass-pill):not(.icon-btn):not(.header-control):not(.chip):not(
+        .text-link
+      ):not(.dock-item):not([class*="size-"])
+  ) {
+  min-height: 3rem;
+}
+
+:where(button:not([role="switch"]):not([role="checkbox"]):not([role="radio"])) {
+  touch-action: manipulation;
+  transition-property: transform, background-color, border-color, color, opacity,
+    box-shadow;
+  transition-duration: 0.12s;
+}
+
+:where(
+    button:not([disabled]):not([role="switch"]):not([role="checkbox"]):not(
+        [role="radio"]
+      ):not([data-no-touch]):not(.glass-pill):not(.text-link)
+  ):active {
+  transform: scale(0.97);
+}
+
+:where(.lang-switch > button) {
+  transition-property: background-color, color;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button):active {
+    transform: none;
+  }
+}
+
+/* Compact pill chips opt out of the 48px minimum. */
+:where(button[data-no-touch]) {
+  min-height: var(--chip-h, 2.25rem);
+  touch-action: manipulation;
+}

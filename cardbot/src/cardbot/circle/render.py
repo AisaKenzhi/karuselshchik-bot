@@ -1,0 +1,147 @@
+"""Сборка кружка (video note) через ffmpeg: квадрат, субтитры, рамка."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+from .frames import render_frame
+from .subs import Cue, to_ass
+
+FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
+FFPROBE = shutil.which("ffprobe") or "ffprobe"
+FONTS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "assets" / "fonts"
+
+
+class VideoNoteError(RuntimeError):
+    pass
+
+
+class VideoTooLong(VideoNoteError):
+    def __init__(self, duration: float, limit: float) -> None:
+        super().__init__(f"видео длиннее {limit:.0f} с ({duration:.1f} с)")
+        self.duration = duration
+        self.limit = limit
+
+
+def probe(path: Path) -> dict:
+    result = subprocess.run(
+        [
+            FFPROBE,
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise VideoNoteError(f"ffprobe не прочитал файл: {result.stderr.strip()[:300]}")
+    payload = json.loads(result.stdout)
+    streams = payload.get("streams", [])
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if video is None:
+        raise VideoNoteError("в файле нет видеодорожки")
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
+    duration = float(payload.get("format", {}).get("duration") or video.get("duration") or 0.0)
+    return {
+        "duration": duration,
+        "width": int(video.get("width", 0)),
+        "height": int(video.get("height", 0)),
+        "has_audio": has_audio,
+    }
+
+
+def build_video_note(
+    source: Path,
+    out_path: Path,
+    cues: tuple[Cue, ...] | list[Cue],
+    *,
+    frame: str = "ring",
+    accent: str = "#B6FF3C",
+    handle: str = "@cardbot",
+    size: int = 640,
+    max_seconds: float = 60.0,
+    work_dir: Path | None = None,
+) -> Path:
+    """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note."""
+    info = probe(source)
+    if info["duration"] > max_seconds + 0.5:
+        raise VideoTooLong(info["duration"], max_seconds)
+
+    tmp = Path(tempfile.mkdtemp(prefix="circle-", dir=str(work_dir) if work_dir else None))
+    try:
+        ass_path = tmp / "subs.ass"
+        ass_path.write_text(to_ass(cues, width=size, height=size, accent=_rgb(accent)))
+        frame_path = render_frame(
+            frame, tmp / "frame.png", size=size, accent=accent, handle=handle
+        )
+
+        filters = (
+            f"[0:v]scale={size}:{size}:force_original_aspect_ratio=increase,"
+            f"crop={size}:{size},fps=30,ass=filename=subs.ass"
+            + (f":fontsdir='{_escape_filter_path(FONTS_DIR)}'" if FONTS_DIR.exists() else "")
+            + "[bg];[bg][1:v]overlay=0:0,format=yuv420p[v]"
+        )
+        command = [
+            FFMPEG,
+            "-y",
+            "-loglevel",
+            "error",
+            "-i",
+            str(source),
+            "-loop",
+            "1",
+            "-i",
+            str(frame_path),
+            "-filter_complex",
+            filters,
+            "-map",
+            "[v]",
+            "-map",
+            "0:a?",
+            "-t",
+            f"{min(info['duration'], max_seconds):.3f}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "23",
+            "-profile:v",
+            "high",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "96k",
+            "-ar",
+            "44100",
+            "-movflags",
+            "+faststart",
+            str(out_path),
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, check=False, cwd=tmp)
+        if result.returncode != 0 or not out_path.exists():
+            raise VideoNoteError(f"ffmpeg упал: {result.stderr.strip()[:500]}")
+        return out_path
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _rgb(hex_color: str) -> tuple[int, int, int]:
+    value = hex_color.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def _escape_filter_path(path: Path) -> str:
+    return str(path).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")

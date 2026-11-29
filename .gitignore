@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# промежуточные кадры и склейки аниматика — пересобираются из cartoon/scenes
+cartoon/frames/

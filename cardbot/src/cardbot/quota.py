@@ -1,0 +1,136 @@
+"""Freemium-квоты: N действий в сутки бесплатно, PRO — без ограничений по факту."""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+FREE = "free"
+PRO = "pro"
+PLANS = (FREE, PRO)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY,
+    plan TEXT NOT NULL DEFAULT 'free',
+    plan_until TEXT
+);
+CREATE TABLE IF NOT EXISTS usage (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+);
+"""
+
+
+@dataclass(frozen=True)
+class Quota:
+    allowed: bool
+    used: int
+    limit: int
+    plan: str
+    day: str
+
+    @property
+    def remaining(self) -> int:
+        return max(0, self.limit - self.used)
+
+
+def utc_day(now: datetime | None = None) -> str:
+    moment = now or datetime.now(UTC)
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC)
+    return moment.date().isoformat()
+
+
+class QuotaStore:
+    def __init__(self, path: Path | str, *, free_limit: int = 5, pro_limit: int = 200) -> None:
+        self.path = Path(path)
+        self.free_limit = free_limit
+        self.pro_limit = pro_limit
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            conn.executescript(SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        return conn
+
+    def plan(self, user_id: int) -> str:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT plan, plan_until FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        if row is None:
+            return FREE
+        plan = row["plan"] if row["plan"] in PLANS else FREE
+        until = row["plan_until"]
+        if plan == PRO and until:
+            try:
+                deadline = datetime.fromisoformat(until)
+            except ValueError:
+                return plan
+            if datetime.now(UTC) > deadline:
+                return FREE
+        return plan
+
+    def set_plan(self, user_id: int, plan: str, until: datetime | None = None) -> None:
+        if plan not in PLANS:
+            raise ValueError(f"неизвестный тариф: {plan}")
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO users (user_id, plan, plan_until) VALUES (?, ?, ?) "
+                "ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, "
+                "plan_until = excluded.plan_until",
+                (user_id, plan, until.isoformat() if until else None),
+            )
+
+    def limit_for(self, plan: str) -> int:
+        return self.pro_limit if plan == PRO else self.free_limit
+
+    def used_today(self, user_id: int, now: datetime | None = None) -> int:
+        day = utc_day(now)
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT used FROM usage WHERE user_id = ? AND day = ?", (user_id, day)
+            ).fetchone()
+        return int(row["used"]) if row else 0
+
+    def peek(self, user_id: int, now: datetime | None = None) -> Quota:
+        plan = self.plan(user_id)
+        limit = self.limit_for(plan)
+        used = self.used_today(user_id, now)
+        return Quota(used < limit, used, limit, plan, utc_day(now))
+
+    def consume(self, user_id: int, now: datetime | None = None) -> Quota:
+        """Атомарно списывает одно действие. Возвращает состояние после попытки."""
+        day = utc_day(now)
+        plan = self.plan(user_id)
+        limit = self.limit_for(plan)
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT used FROM usage WHERE user_id = ? AND day = ?", (user_id, day)
+            ).fetchone()
+            used = int(row["used"]) if row else 0
+            if used >= limit:
+                conn.execute("COMMIT")
+                return Quota(False, used, limit, plan, day)
+            conn.execute(
+                "INSERT INTO usage (user_id, day, used) VALUES (?, ?, 1) "
+                "ON CONFLICT(user_id, day) DO UPDATE SET used = used + 1",
+                (user_id, day),
+            )
+            conn.execute("COMMIT")
+            return Quota(True, used + 1, limit, plan, day)
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()

@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from pathlib import Path
+
+from aiogram import Bot, Dispatcher
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import BotCommand
+
+from .bot import router
+from .config import Settings
+from .service import App
+
+COMMANDS = [
+    BotCommand(command="start", description="Начать"),
+    BotCommand(command="limit", description="Остаток на сегодня"),
+    BotCommand(command="pro", description="PRO по коду"),
+    BotCommand(command="cancel", description="Отменить"),
+    BotCommand(command="help", description="Как пользоваться"),
+]
+
+
+def load_env(path: Path = Path(".env")) -> None:
+    """Минимальный парсер .env: KEY=VALUE, без зависимостей."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+async def run() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    load_env()
+    settings = Settings.from_env()
+    if not settings.bot_token:
+        raise SystemExit(
+            "BOT_TOKEN не задан. Скопируй .env.example в .env и вставь токен от @BotFather."
+        )
+
+    app = App.from_settings(settings)
+    bot = Bot(settings.bot_token)
+    dispatcher = Dispatcher(storage=MemoryStorage())
+    dispatcher.include_router(router)
+    await bot.set_my_commands(COMMANDS)
+    logging.getLogger(__name__).info(
+        "Старт: лимит %s/день, PRO %s/день, whisper=%s",
+        settings.free_daily_limit,
+        settings.pro_daily_limit,
+        settings.whisper_model,
+    )
+    try:
+        await dispatcher.start_polling(bot, app=app)
+    finally:
+        await bot.session.close()
+
+
+def main() -> None:
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

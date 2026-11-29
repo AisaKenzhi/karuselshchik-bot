@@ -1,0 +1,137 @@
+"""Слой приложения: генерация карусели и кружка без привязки к Telegram."""
+
+from __future__ import annotations
+
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .cards.render import render_deck as render_cards
+from .cards.themes import DEFAULT_THEME
+from .circle.render import build_video_note, probe
+from .circle.subs import Cue, make_cues
+from .circle.transcribe import Transcriber, get_transcriber
+from .config import Settings
+from .library import Library
+from .quota import QuotaStore
+from .textsplit import Deck, build_deck
+
+CIRCLE_ACCENT = "#B6FF3C"
+
+
+@dataclass(frozen=True)
+class CarouselResult:
+    deck: Deck
+    paths: tuple[Path, ...]
+    theme: str
+    watermark: str | None
+
+
+@dataclass(frozen=True)
+class CircleResult:
+    path: Path
+    cues: tuple[Cue, ...]
+    frame: str
+    transcript: str
+
+
+def build_carousel(
+    text: str,
+    *,
+    out_dir: Path,
+    theme: str = DEFAULT_THEME,
+    handle: str = "@cardbot",
+    with_watermark: bool = True,
+    min_chars: int = 180,
+    max_cards: int = 7,
+    size: tuple[int, int] = (1080, 1350),
+) -> CarouselResult:
+    deck = build_deck(text, min_chars=min_chars, max_cards=max_cards)
+    paths = render_cards(
+        deck,
+        out_dir,
+        theme=theme,
+        handle=handle,
+        size=size,
+        with_watermark=with_watermark,
+    )
+    watermark = None
+    if with_watermark:
+        from .cards.render import watermark_label
+
+        watermark = watermark_label(handle)
+    return CarouselResult(deck, tuple(paths), theme, watermark)
+
+
+def build_circle(
+    source: Path,
+    *,
+    out_dir: Path,
+    transcriber: Transcriber,
+    frame: str = "ring",
+    handle: str = "@cardbot",
+    accent: str = CIRCLE_ACCENT,
+    size: int = 640,
+    max_seconds: float = 60.0,
+    work_dir: Path | None = None,
+) -> CircleResult:
+    words = transcriber.words(source)
+    cues = make_cues(words)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"circle-{frame}.mp4"
+    build_video_note(
+        source,
+        out_path,
+        cues,
+        frame=frame,
+        accent=accent,
+        handle=handle,
+        size=size,
+        max_seconds=max_seconds,
+        work_dir=work_dir,
+    )
+    return CircleResult(out_path, cues, frame, " ".join(word.text for word in words))
+
+
+def cleanup(directory: Path) -> None:
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+@dataclass
+class App:
+    settings: Settings
+    quota: QuotaStore
+    library: Library
+    transcriber: Transcriber | None = None
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def handle(self) -> str:
+        return f"@{self.settings.bot_username}"
+
+    def make_transcriber(self) -> Transcriber:
+        if self.transcriber is None:
+            self.transcriber = get_transcriber(self.settings.whisper_model)
+        return self.transcriber
+
+    def work_dir(self, user_id: int, suffix: str) -> Path:
+        base = self.settings.work_dir / f"{user_id}-{suffix}"
+        cleanup(base)
+        base.mkdir(parents=True, exist_ok=True)
+        return base
+
+    def media_info(self, path: Path) -> dict:
+        return probe(path)
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> App:
+        settings.ensure_dirs()
+        return cls(
+            settings=settings,
+            quota=QuotaStore(
+                settings.db_path,
+                free_limit=settings.free_daily_limit,
+                pro_limit=settings.pro_daily_limit,
+            ),
+            library=Library(settings.db_path),
+        )
