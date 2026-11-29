@@ -13,7 +13,9 @@ from .circle.subs import Cue, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
 from .library import Library
+from .payments import Payments
 from .quota import QuotaStore
+from .referral import Referrals
 from .textsplit import Deck, build_deck
 
 CIRCLE_ACCENT = "#B6FF3C"
@@ -102,12 +104,19 @@ class App:
     settings: Settings
     quota: QuotaStore
     library: Library
+    payments: Payments
+    referrals: Referrals
     transcriber: Transcriber | None = None
     extra: dict = field(default_factory=dict)
 
     @property
     def handle(self) -> str:
         return f"@{self.settings.bot_username}"
+
+    @property
+    def library_dir(self) -> Path:
+        """Карусели, которые пользователь может забрать позже."""
+        return self.settings.library_dir
 
     def make_transcriber(self) -> Transcriber:
         if self.transcriber is None:
@@ -134,4 +143,6 @@ class App:
                 pro_limit=settings.pro_daily_limit,
             ),
             library=Library(settings.db_path),
+            payments=Payments(settings.db_path),
+            referrals=Referrals(settings.db_path),
         )

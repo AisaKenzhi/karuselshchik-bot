@@ -91,8 +91,9 @@ def test_closing_card_without_watermark_renders(tmp_path):
 
 
 def test_watermark_label_is_readable():
-    assert watermark_label("carouselbot") == "Сделано в @carouselbot"
-    assert watermark_label("@carouselbot") == "Сделано в @carouselbot"
+    expected = "@carouselbot · карусели за 10 секунд"
+    assert watermark_label("carouselbot") == expected
+    assert watermark_label("@carouselbot") == expected
 
 
 def test_deck_of_seven_cards_fits_footer(sample_text):

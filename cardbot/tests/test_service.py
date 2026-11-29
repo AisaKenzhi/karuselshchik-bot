@@ -28,7 +28,7 @@ def test_build_carousel_end_to_end(sample_text, tmp_path):
     assert 5 <= len(result.paths) <= 7
     assert len(result.paths) == len(result.deck)
     assert all(path.exists() and path.suffix == ".png" for path in result.paths)
-    assert result.watermark == "Сделано в @carouselbot"
+    assert result.watermark == "@carouselbot · карусели за 10 секунд"
 
 
 def test_build_carousel_pro_without_watermark(sample_text, tmp_path):

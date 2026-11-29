@@ -1,0 +1,115 @@
+"""Оплата PRO звёздами Telegram: инвойс, идемпотентный чек, итоги для /stats.
+
+Провайдер не нужен: для валюты XTR Telegram сам принимает оплату звёздами,
+поэтому provider_token пустой, а сумма в prices — это число звёзд.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+STARS = "XTR"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS payments (
+    charge_id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    stars INTEGER NOT NULL,
+    days INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, created_at DESC);
+"""
+
+
+@dataclass(frozen=True)
+class Receipt:
+    charge_id: str
+    user_id: int
+    stars: int
+    days: int
+    created_at: str
+
+
+def pro_payload(user_id: int, days: int) -> str:
+    return f"pro:{user_id}:{days}"
+
+
+def parse_payload(payload: str) -> tuple[int, int] | None:
+    """Возвращает (user_id, days) или None, если payload не наш."""
+    head, _, rest = payload.partition(":")
+    if head != "pro" or not rest:
+        return None
+    raw_user, _, raw_days = rest.partition(":")
+    if not raw_days or ":" in raw_days:
+        return None
+    try:
+        user_id = int(raw_user)
+        days = int(raw_days)
+    except ValueError:
+        return None
+    if user_id <= 0 or days <= 0:
+        return None
+    return user_id, days
+
+
+class Payments:
+    def __init__(self, path: Path | str) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            conn.executescript(SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=10)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def record(
+        self,
+        charge_id: str,
+        user_id: int,
+        stars: int,
+        days: int,
+        *,
+        now: datetime | None = None,
+    ) -> bool:
+        """Сохраняет чек. False означает, что такой charge_id уже был."""
+        moment = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO payments (charge_id, user_id, stars, days, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (charge_id, user_id, stars, days, moment),
+            )
+            return cursor.rowcount == 1
+
+    def stars_total(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COALESCE(SUM(stars), 0) AS n FROM payments").fetchone()
+        return int(row["n"])
+
+    def count(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS n FROM payments").fetchone()
+        return int(row["n"])
+
+    def last(self, user_id: int) -> Receipt | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM payments WHERE user_id = ? ORDER BY created_at DESC, rowid DESC "
+                "LIMIT 1",
+                (user_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return Receipt(
+            charge_id=str(row["charge_id"]),
+            user_id=int(row["user_id"]),
+            stars=int(row["stars"]),
+            days=int(row["days"]),
+            created_at=str(row["created_at"]),
+        )

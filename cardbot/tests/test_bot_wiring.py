@@ -26,8 +26,13 @@ def _callbacks(markup) -> list[str]:
             if button.callback_data]
 
 
-def test_menu_has_three_entries(app):
-    assert _callbacks(menu_keyboard(app)) == ["menu:carousel", "menu:circle", "menu:pro"]
+def test_menu_has_four_entries(app):
+    assert _callbacks(menu_keyboard(app)) == [
+        "menu:carousel",
+        "menu:circle",
+        "menu:pro",
+        "menu:ref",
+    ]
 
 
 def test_theme_keyboard_covers_all_templates():
@@ -48,7 +53,10 @@ def test_frames_keyboard_offers_all_frames():
 def test_after_carousel_keyboard_links_to_bot(app):
     markup = after_carousel_keyboard(app)
     urls = [button.url for row in markup.inline_keyboard for button in row if button.url]
-    assert urls == ["https://t.me/carouselbot?start=inline"]
+    assert urls == [
+        "https://t.me/carouselbot?start=inline",
+        "https://t.me/carouselbot?start=make",
+    ]
 
 
 def test_router_registers_critical_handlers():

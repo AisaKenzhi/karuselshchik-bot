@@ -5,6 +5,10 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import secrets
+import shutil
+import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from aiogram import Bot, F, Router
@@ -19,7 +23,9 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineQuery,
     InputMediaPhoto,
+    LabeledPrice,
     Message,
+    PreCheckoutQuery,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -27,7 +33,8 @@ from .cards.themes import THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
-from .inline import build_inline_results
+from .inline import build_inline_results, build_text_results
+from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, cleanup
 from .sources import SourceError, fetch_article, find_url, words_to_text
 from .textsplit import TextTooShort
@@ -49,6 +56,7 @@ def menu_keyboard(app: App) -> InlineKeyboardMarkup:
     builder.button(text="📸 Карусель из текста", callback_data="menu:carousel")
     builder.button(text="🎬 Кружок с субтитрами", callback_data="menu:circle")
     builder.button(text="💎 PRO", callback_data="menu:pro")
+    builder.button(text="🎁 Пригласить друга", callback_data="menu:ref")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -83,13 +91,70 @@ def after_carousel_keyboard(app: App) -> InlineKeyboardMarkup:
             url=f"https://t.me/{app.settings.bot_username}?start=inline",
         )
     )
-    builder.adjust(2, 1)
+    builder.row(
+        InlineKeyboardButton(
+            text="🤝 Сделать так же",
+            url=f"https://t.me/{app.settings.bot_username}?start=make",
+        )
+    )
+    builder.adjust(2, 1, 1)
     return builder.as_markup()
 
 
-def _quota_line(quota) -> str:
+def pro_keyboard(app: App) -> InlineKeyboardMarkup:
+    settings = app.settings
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=f"⭐ PRO на {settings.pro_days} дней — {settings.pro_stars} звёзд",
+        callback_data="pro:buy",
+    )
+    builder.button(text="🏠 Меню", callback_data="menu:home")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def history_keyboard(items) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for number, item in enumerate(items, 1):
+        title = item.title[:24] + ("…" if len(item.title) > 24 else "")
+        builder.button(
+            text=f"📤 {number}. {title}", callback_data=f"hist:s:{item.id}"
+        )
+        builder.button(text="🗜 ZIP", callback_data=f"hist:z:{item.id}")
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+def _zip_item(item) -> Path | None:
+    """Собирает ZIP из сохранённых png карусели; None — файлов уже нет."""
+    if not item.dir:
+        return None
+    folder = Path(item.dir)
+    pngs = sorted(folder.glob("*.png"))
+    if not pngs:
+        return None
+    archive = folder.parent / f"{folder.name}.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
+        for png in pngs:
+            bundle.write(png, arcname=png.name)
+    return archive
+
+
+def _purge_history(app: App, user_id: int, keep: int = 20) -> None:
+    """Оставляет последние keep каруселей, остальные убирает с диска."""
+    for item in app.library.older_than(user_id, keep):
+        if item.dir:
+            folder = Path(item.dir)
+            shutil.rmtree(folder, ignore_errors=True)
+            archive = folder.parent / f"{folder.name}.zip"
+            archive.unlink(missing_ok=True)
+        app.library.remove(item.id)
+
+
+def _quota_line(quota, until=None) -> str:
     if quota.plan == "pro":
-        return f"PRO: {quota.used} из {quota.limit} сегодня."
+        tail = f" до {until:%d.%m.%Y}" if until else ""
+        return f"PRO{tail}: {quota.used} из {quota.limit} сегодня."
     return f"Бесплатно: осталось {quota.remaining} из {quota.limit} на сегодня (UTC)."
 
 
@@ -112,6 +177,21 @@ async def on_start(message: Message, app: App, state: FSMContext) -> None:
             f"<code>@{html.escape(app.settings.bot_username)}</code> — "
             "и выбери свою карусель из последних. Ничего искать не нужно.",
             parse_mode="HTML",
+            reply_markup=menu_keyboard(app),
+        )
+        return
+    if len(payload) == 2 and payload[1].strip().startswith("ref_"):
+        activated = _activate_code(app, payload[1].strip()[4:], message.from_user.id)
+        if activated is None:
+            await message.answer(
+                "Код уже активирован или не существует. Без кода тоже можно: "
+                "бесплатные генерации остаются.",
+                reply_markup=menu_keyboard(app),
+            )
+            return
+        days, until = activated
+        await message.answer(
+            f"🎁 Спасибо, что пришёл по ссылке: PRO на {days} дней до {until:%d.%m.%Y}.",
             reply_markup=menu_keyboard(app),
         )
         return
@@ -150,8 +230,9 @@ async def on_cancel(message: Message, app: App, state: FSMContext) -> None:
 @router.message(Command("limit"))
 async def on_limit(message: Message, app: App) -> None:
     quota = app.quota.peek(message.from_user.id)
+    until = app.quota.plan_until(message.from_user.id)
     await message.answer(
-        f"Тариф: {quota.plan}\n{_quota_line(quota)}", reply_markup=menu_keyboard(app)
+        f"Тариф: {quota.plan}\n{_quota_line(quota, until)}", reply_markup=menu_keyboard(app)
     )
 
 
@@ -160,21 +241,109 @@ async def on_pro(message: Message, app: App) -> None:
     parts = (message.text or "").split(maxsplit=1)
     code = parts[1].strip() if len(parts) > 1 else ""
     if not code:
-        quota = app.quota.peek(message.from_user.id)
-        await message.answer(
-            "PRO: без лимита на генерации и без подписи на карточках.\n"
-            f"{_quota_line(quota)}\n\n"
-            "Если у тебя есть код — пришли /pro КОД.",
-            reply_markup=menu_keyboard(app),
-        )
+        await _pro_offer(message, app, message.from_user.id, edit=False)
         return
     expected = app.settings.pro_code
     if not expected or code != expected:
-        await message.answer("Код не подошёл. Пришли /pro и попробуй ещё раз.")
+        activated = _activate_code(app, code, message.from_user.id)
+        if activated is None:
+            await message.answer(
+                "Код не подошёл: он одноразовый, чужой или уже активирован. "
+                "Пришли /pro и попробуй другой."
+            )
+            return
+        days, until = activated
+        await message.answer(
+            f"🎁 Код принят: PRO на {days} дней до {until:%d.%m.%Y}.\n"
+            "Лимит на генерации снят, подпись на карточках больше не ставится.",
+            reply_markup=menu_keyboard(app),
+        )
         return
-    app.quota.set_plan(message.from_user.id, "pro")
+    until = app.quota.extend_pro(message.from_user.id, app.settings.pro_days)
     await message.answer(
-        "PRO включён: лимит на генерации снят, подпись на карточках больше не ставится.",
+        "PRO включён: лимит на генерации снят, подпись на карточках больше не ставится.\n"
+        f"Действует до {until:%d.%m.%Y}.",
+        reply_markup=menu_keyboard(app),
+    )
+
+
+def _activate_code(app: App, code: str, user_id: int) -> tuple[int, datetime] | None:
+    """Активирует реферальный код и продлевает PRO обоим. None — код не принят."""
+    activated = app.referrals.activate(code, user_id)
+    if activated is None:
+        return None
+    until = app.quota.extend_pro(user_id, activated.days)
+    app.quota.extend_pro(activated.owner_id, app.settings.referral_days)
+    return activated.days, until
+
+
+async def _pro_offer(message: Message, app: App, user_id: int, *, edit: bool) -> None:
+    settings = app.settings
+    quota = app.quota.peek(user_id)
+    until = app.quota.plan_until(user_id)
+    text = (
+        "PRO: без лимита на генерации и без подписи на карточках.\n"
+        f"{_quota_line(quota, until)}\n\n"
+        f"Подписка на {settings.pro_days} дней — {settings.pro_stars} ⭐ прямо здесь, "
+        "картой ничего платить не нужно: звёзды списываются со счёта Telegram.\n\n"
+        "Есть код — пришли /pro КОД."
+    )
+    if edit:
+        await message.edit_text(text, reply_markup=pro_keyboard(app))
+    else:
+        await message.answer(text, reply_markup=pro_keyboard(app))
+
+
+@router.callback_query(F.data == "pro:buy")
+async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
+    settings = app.settings
+    await bot.send_invoice(
+        chat_id=callback.from_user.id,
+        title=f"PRO на {settings.pro_days} дней",
+        description="Без лимита на карусели и кружки, без подписи на карточках.",
+        payload=pro_payload(callback.from_user.id, settings.pro_days),
+        provider_token="",
+        currency=STARS,
+        prices=[
+            LabeledPrice(label=f"PRO {settings.pro_days} дней", amount=settings.pro_stars)
+        ],
+        start_parameter="pro",
+    )
+    await callback.answer("Счёт в чате выше.")
+
+
+@router.pre_checkout_query()
+async def on_pre_checkout(query: PreCheckoutQuery, app: App) -> None:
+    parsed = parse_payload(query.invoice_payload)
+    if parsed is None or parsed[0] != query.from_user.id:
+        await query.answer(ok=False, error_message="Счёт выставлен другому аккаунту.")
+        return
+    await query.answer(ok=True)
+
+
+@router.message(F.successful_payment)
+async def on_paid(message: Message, app: App) -> None:
+    payment = message.successful_payment
+    parsed = parse_payload(payment.invoice_payload)
+    if parsed is None or parsed[0] != message.from_user.id:
+        log.warning("payment without our payload: %s", payment.invoice_payload)
+        await message.answer("Платёж пришёл, но счёт не распознан — напиши в поддержку.")
+        return
+    _user_id, days = parsed
+    fresh = app.payments.record(
+        payment.telegram_payment_charge_id,
+        message.from_user.id,
+        payment.total_amount,
+        days,
+    )
+    until = app.quota.plan_until(message.from_user.id)
+    if fresh:
+        until = app.quota.extend_pro(message.from_user.id, days)
+    await message.answer(
+        f"✅ Оплата принята: {payment.total_amount} ⭐.\n"
+        f"PRO на {days} дней до {until:%d.%m.%Y}. Чек: "
+        f"<code>{html.escape(payment.telegram_payment_charge_id)}</code>",
+        parse_mode="HTML",
         reply_markup=menu_keyboard(app),
     )
 
@@ -217,14 +386,37 @@ async def on_circle_menu(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data == "menu:pro")
 async def on_pro_menu(callback: CallbackQuery, app: App) -> None:
-    quota = app.quota.peek(callback.from_user.id)
+    await _pro_offer(callback.message, app, callback.from_user.id, edit=True)
+    await callback.answer()
+
+
+def _ref_text(app: App, user_id: int) -> str:
+    code = app.referrals.ensure_code(user_id, app.settings.referral_days)
+    link = f"https://t.me/{app.settings.bot_username}?start=ref_{code.code}"
+    invited = app.referrals.invited(user_id)
+    tail = (
+        f"Уже пришли: {invited}. Каждый дал тебе {code.days} дней PRO."
+        if invited
+        else "Пока никто не пришёл — ссылка одноразовая, но живёт до активации."
+    )
+    return (
+        "🎁 Пригласи друга: он получит "
+        f"{code.days} дней PRO, ты — столько же за каждого, кто придёт по ссылке.\n\n"
+        f"Твоя ссылка:\n{link}\n\n{tail}"
+    )
+
+
+@router.message(Command("ref"))
+async def on_ref(message: Message, app: App) -> None:
+    await message.answer(
+        _ref_text(app, message.from_user.id), reply_markup=menu_keyboard(app)
+    )
+
+
+@router.callback_query(F.data == "menu:ref")
+async def on_ref_menu(callback: CallbackQuery, app: App) -> None:
     await callback.message.edit_text(
-        "PRO: снятый лимит на генерации.\n"
-        f"{_quota_line(quota)}\n\n"
-        "Код выдаётся за подписку на канал или покупку — пришли /pro КОД.\n"
-        "Без кода бесплатные "
-        f"{app.settings.free_daily_limit} действий в день остаются доступны.",
-        reply_markup=menu_keyboard(app),
+        _ref_text(app, callback.from_user.id), reply_markup=menu_keyboard(app)
     )
     await callback.answer()
 
@@ -326,6 +518,49 @@ async def on_source_voice(
         )
 
 
+@router.message(Command("history"))
+async def on_history(message: Message, app: App) -> None:
+    items = app.library.recent(message.from_user.id, 20)
+    if not items:
+        await message.answer(
+            "История пуста: покажи мне заметку — и карусель появится здесь.",
+            reply_markup=menu_keyboard(app),
+        )
+        return
+    await message.answer(
+        "Последние карусели. 📤 — переслать заново, 🗜 ZIP — файлы для загрузки в Threads/Insta.\n"
+        "Храню 20 штук, старые уходят сами.",
+        reply_markup=history_keyboard(items),
+    )
+
+
+@router.callback_query(F.data.startswith("hist:"))
+async def on_history_action(callback: CallbackQuery, app: App) -> None:
+    parts = callback.data.split(":")
+    if len(parts) != 3 or not parts[2].isdigit():
+        await callback.answer("Кнопка устарела.")
+        return
+    action, item_id = parts[1], int(parts[2])
+    item = app.library.get(item_id, callback.from_user.id)
+    if item is None:
+        await callback.answer("Эта карусель уже удалена.", show_alert=True)
+        return
+    if action == "s":
+        await callback.message.answer_media_group(
+            [InputMediaPhoto(media=file_id) for file_id in item.file_ids]
+        )
+    else:
+        archive = await asyncio.to_thread(_zip_item, item)
+        if archive is None:
+            await callback.answer("Файлы карусели уже стёрты.", show_alert=True)
+            return
+        await callback.message.answer_document(
+            FSInputFile(archive, filename=f"carousel-{item.id}.zip")
+        )
+    app.library.mark_claimed(item.id, callback.from_user.id)
+    await callback.answer("Отправляю")
+
+
 @router.callback_query(F.data.startswith("theme:"))
 async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     theme = callback.data.split(":", 1)[1]
@@ -340,7 +575,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
 
     quota = app.quota.peek(callback.from_user.id)
     await callback.answer("Делаю карточки…")
-    out_dir = app.work_dir(callback.from_user.id, "cards")
+    out_dir = app.library_dir / str(callback.from_user.id) / secrets.token_hex(8)
     try:
         result = await asyncio.to_thread(
             build_carousel,
@@ -360,25 +595,26 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         cleanup(out_dir)
         return
 
-    try:
-        sent = await callback.message.answer_media_group(
-            [InputMediaPhoto(media=FSInputFile(path)) for path in result.paths]
+    sent = await callback.message.answer_media_group(
+        [InputMediaPhoto(media=FSInputFile(path)) for path in result.paths]
+    )
+    file_ids = tuple(item.photo[-1].file_id for item in sent if item.photo)
+    if file_ids:
+        app.library.add(
+            callback.from_user.id,
+            result.deck.title,
+            theme,
+            file_ids,
+            dir=str(out_dir),
         )
-        file_ids = tuple(
-            item.photo[-1].file_id for item in sent if item.photo
-        )
-        if file_ids:
-            app.library.add(
-                callback.from_user.id, result.deck.title, theme, file_ids
-            )
-        await callback.message.answer(
-            f"Готово: {len(result.paths)} карточек 1080×1350, шаблон «{THEMES[theme].name}».\n"
-            f"{_quota_line(quota)}\n\n"
-            f"В инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.",
-            reply_markup=after_carousel_keyboard(app),
-        )
-    finally:
-        cleanup(out_dir)
+        _purge_history(app, callback.from_user.id)
+    await callback.message.answer(
+        f"Готово: {len(result.paths)} карточек 1080×1350, шаблон «{THEMES[theme].name}».\n"
+        f"{_quota_line(quota)}\n\n"
+        f"В инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\n"
+        "Забрать позже — /history.",
+        reply_markup=after_carousel_keyboard(app),
+    )
     await state.clear()
 
 
@@ -509,7 +745,62 @@ async def _send_note(message: Message, app: App, path: Path) -> None:
 
 
 @router.inline_query()
-async def on_inline(query: InlineQuery, app: App) -> None:
+async def _publish_cards(bot: Bot, user_id: int, paths) -> list[str]:
+    """Грузит карточки тихим альбомом в личку: инлайну нужны file_id, не файлы."""
+    try:
+        if len(paths) == 1:
+            single = await bot.send_photo(
+                user_id, FSInputFile(paths[0]), disable_notification=True
+            )
+            return [single.photo[-1].file_id]
+        sent = await bot.send_media_group(
+            user_id,
+            [InputMediaPhoto(media=FSInputFile(path)) for path in paths],
+            disable_notification=True,
+        )
+    except Exception as exc:  # noqa: BLE001 - нет диалога с ботом, лимиты, сеть
+        log.info("inline publish skipped: %s", exc)
+        return []
+    return [item.photo[-1].file_id for item in sent if item.photo]
+
+
+@router.inline_query()
+async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
+    text = (query.query or "").strip()
+    if len(text) >= app.settings.min_source_chars:
+        out_dir = app.work_dir(query.from_user.id, "inline")
+        result = None
+        try:
+            result = await asyncio.to_thread(
+                build_carousel,
+                text,
+                out_dir=out_dir,
+                theme="minimal",
+                handle=app.handle,
+                with_watermark=app.quota.plan(query.from_user.id) != "pro",
+                min_chars=app.settings.min_source_chars,
+                max_cards=min(app.settings.max_cards, 5),
+                size=(app.settings.card_width, app.settings.card_height),
+            )
+        except TextTooShort:
+            result = None
+        if result is not None:
+            file_ids = await _publish_cards(bot, query.from_user.id, result.paths)
+            cleanup(out_dir)
+            if file_ids:
+                await query.answer(
+                    build_text_results(
+                        file_ids,
+                        bot_username=app.settings.bot_username,
+                        title=result.deck.title,
+                        total=len(result.paths),
+                    ),
+                    cache_time=0,
+                    is_personal=True,
+                )
+                return
+        else:
+            cleanup(out_dir)
     items = app.library.recent(query.from_user.id, limit=25)
     results = build_inline_results(
         items, bot_username=app.settings.bot_username, query=query.query

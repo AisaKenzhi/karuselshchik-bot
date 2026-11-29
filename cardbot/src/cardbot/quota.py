@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 FREE = "free"
@@ -89,6 +89,33 @@ class QuotaStore:
                 "plan_until = excluded.plan_until",
                 (user_id, plan, until.isoformat() if until else None),
             )
+
+    def plan_until(self, user_id: int) -> datetime | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT plan_until FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        if row is None or not row["plan_until"]:
+            return None
+        try:
+            return datetime.fromisoformat(row["plan_until"])
+        except ValueError:
+            return None
+
+    def extend_pro(
+        self, user_id: int, days: int, now: datetime | None = None
+    ) -> datetime:
+        """Продлевает PRO на days дней от текущего срока (или от сейчас)."""
+        if days <= 0:
+            raise ValueError(f"срок PRO должен быть положительным, получено {days}")
+        moment = now or datetime.now(UTC)
+        current = self.plan_until(user_id)
+        base = moment
+        if current is not None and current > moment and self.plan(user_id) == PRO:
+            base = current
+        until = base + timedelta(days=days)
+        self.set_plan(user_id, PRO, until=until)
+        return until
 
     def limit_for(self, plan: str) -> int:
         return self.pro_limit if plan == PRO else self.free_limit

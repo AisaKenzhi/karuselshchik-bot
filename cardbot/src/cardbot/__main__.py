@@ -11,12 +11,15 @@ from aiogram.types import BotCommand
 
 from .bot import router
 from .config import Settings
+from .reminders import run_reminders
 from .service import App
 
 COMMANDS = [
     BotCommand(command="start", description="Начать"),
     BotCommand(command="limit", description="Остаток на сегодня"),
-    BotCommand(command="pro", description="PRO по коду"),
+    BotCommand(command="history", description="Последние карусели и ZIP"),
+    BotCommand(command="ref", description="Пригласить друга"),
+    BotCommand(command="pro", description="PRO за звёзды или по коду"),
     BotCommand(command="cancel", description="Отменить"),
     BotCommand(command="help", description="Как пользоваться"),
 ]
@@ -61,8 +64,12 @@ async def run() -> None:
         settings.whisper_model,
     )
     try:
+        reminders = asyncio.create_task(
+            run_reminders(bot, app, age_hours=settings.reminder_hours)
+        )
         await dispatcher.start_polling(bot, app=app)
     finally:
+        reminders.cancel()
         await bot.session.close()
 
 

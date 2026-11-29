@@ -23,6 +23,11 @@ class Settings:
     free_daily_limit: int = 5
     pro_daily_limit: int = 200
     pro_code: str = ""
+    pro_days: int = 30
+    pro_stars: int = 100
+    referral_days: int = 7
+    reminder_hours: int = 24
+    admin_ids: str = ""
     whisper_model: str = "small"
     public_base_url: str = ""
     card_width: int = 1080
@@ -44,6 +49,20 @@ class Settings:
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.work_dir.mkdir(parents=True, exist_ok=True)
+        self.library_dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def library_dir(self) -> Path:
+        return self.data_dir / "library"
+
+    @property
+    def admins(self) -> frozenset[int]:
+        """Список админов из ADMIN_IDS=1,2,3."""
+        found = set()
+        for part in self.admin_ids.replace(" ", "").split(","):
+            if part.isdigit():
+                found.add(int(part))
+        return frozenset(found)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -54,6 +73,10 @@ class Settings:
             free_daily_limit=_int_env("FREE_DAILY_LIMIT", 5),
             pro_daily_limit=_int_env("PRO_DAILY_LIMIT", 200),
             pro_code=os.getenv("PRO_CODE", "").strip(),
+            pro_days=_int_env("PRO_DAYS", 30),
+            referral_days=_int_env("REFERRAL_DAYS", 7),
+            reminder_hours=_int_env("REMINDER_HOURS", 24),
+            admin_ids=os.getenv("ADMIN_IDS", "").strip(),
             whisper_model=os.getenv("WHISPER_MODEL", "small").strip() or "small",
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
             min_source_chars=_int_env("MIN_SOURCE_CHARS", 180),

@@ -18,11 +18,39 @@ from aiogram.types import (
 from .library import LibraryItem
 
 MAX_RESULTS = 20
+MAX_TEXT_CARDS = 5
 
 
 def _start_url(bot_username: str, payload: str = "carousel") -> str:
     slug = bot_username.lstrip("@")
     return f"https://t.me/{slug}?start={payload}"
+
+
+def build_text_results(
+    file_ids: list[str],
+    *,
+    bot_username: str,
+    title: str,
+    total: int,
+    limit: int = MAX_TEXT_CARDS,
+) -> list[InlineQueryResult]:
+    """Карточки, отрендеренные из текста прямо в инлайн-запросе."""
+    slug = bot_username if bot_username.startswith("@") else f"@{bot_username}"
+    results: list[InlineQueryResult] = []
+    for number, file_id in enumerate(file_ids[:limit], start=1):
+        results.append(
+            InlineQueryResultCachedPhoto(
+                id=f"text-{number}",
+                photo_file_id=file_id,
+                title=f"{number}. {title}",
+                description=f"Карточка {number} из {total} · 1080×1350",
+                caption=(
+                    f"{title}\n\n{number}/{total} · сделано в {slug}\n"
+                    f"Весь набор и другие шаблоны — в боте: {_start_url(bot_username)}"
+                ),
+            )
+        )
+    return results
 
 
 def build_inline_results(

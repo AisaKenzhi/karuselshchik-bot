@@ -83,3 +83,20 @@ def test_library_orders_newest_first(tmp_path):
         library.add(1, f"deck {index}", "minimal", (f"f{index}",))
     titles = [item.title for item in library.recent(1)]
     assert titles == ["deck 2", "deck 1", "deck 0"]
+
+
+def test_text_results_cap_and_caption():
+    from cardbot.inline import build_text_results
+
+    results = build_text_results(
+        [f"file-{index}" for index in range(7)],
+        bot_username="bot",
+        title="Про карусели",
+        total=7,
+    )
+    assert len(results) == 5
+    assert results[0].id == "text-1"
+    assert results[0].photo_file_id == "file-0"
+    assert "1/7" in results[0].caption
+    assert "@bot" in results[0].caption
+    assert "https://t.me/bot?start=" in results[0].caption

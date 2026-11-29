@@ -13,7 +13,7 @@ from .text import draw_lines, fit, line_height, text_height, wrap
 from .themes import Theme, get_theme
 
 MARGIN = 96
-WATERMARK_TEXT = "Сделано в {handle}"
+WATERMARK_TEXT = "{handle} · карусели за 10 секунд"
 
 BODY_MAX = 46
 BODY_MIN = 28

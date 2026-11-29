@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 SCHEMA = """
@@ -19,10 +19,19 @@ CREATE TABLE IF NOT EXISTS items (
     title TEXT NOT NULL,
     theme TEXT NOT NULL,
     file_ids TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    dir TEXT,
+    claimed INTEGER NOT NULL DEFAULT 0,
+    reminded INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_items_user ON items(user_id, id DESC);
 """
+
+EXTRA_COLUMNS = {
+    "dir": "TEXT",
+    "claimed": "INTEGER NOT NULL DEFAULT 0",
+    "reminded": "INTEGER NOT NULL DEFAULT 0",
+}
 
 
 @dataclass(frozen=True)
@@ -33,6 +42,9 @@ class LibraryItem:
     theme: str
     file_ids: tuple[str, ...]
     created_at: str
+    dir: str | None = None
+    claimed: bool = False
+    reminded: bool = False
 
 
 class Library:
@@ -41,6 +53,15 @@ class Library:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            self._migrate(conn)
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """Старые базы получают новые колонки без потери каруселей."""
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(items)")}
+        for name, ddl in EXTRA_COLUMNS.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE items ADD COLUMN {name} {ddl}")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=10)
@@ -54,6 +75,7 @@ class Library:
         theme: str,
         file_ids: tuple[str, ...] | list[str],
         *,
+        dir: str | None = None,
         now: datetime | None = None,
     ) -> int:
         if not file_ids:
@@ -61,11 +83,58 @@ class Library:
         moment = (now or datetime.now(UTC)).isoformat(timespec="seconds")
         with self._connect() as conn:
             cursor = conn.execute(
-                "INSERT INTO items (user_id, title, theme, file_ids, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (user_id, title[:120], theme, json.dumps(list(file_ids)), moment),
+                "INSERT INTO items (user_id, title, theme, file_ids, created_at, dir) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, title[:120], theme, json.dumps(list(file_ids)), moment, dir),
             )
             return int(cursor.lastrowid)
+
+    def get(self, item_id: int, user_id: int) -> LibraryItem | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM items WHERE id = ? AND user_id = ?", (item_id, user_id)
+            ).fetchone()
+        return None if row is None else self._row(row)
+
+    def mark_claimed(self, item_id: int, user_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE items SET claimed = 1 WHERE id = ? AND user_id = ?",
+                (item_id, user_id),
+            )
+
+    def due_reminders(
+        self, *, age_hours: int = 24, now: datetime | None = None, limit: int = 50
+    ) -> list[LibraryItem]:
+        """Карусели старше age_hours, которые пользователь так и не забрал."""
+        moment = now or datetime.now(UTC)
+        cutoff = (moment - timedelta(hours=age_hours)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM items WHERE claimed = 0 AND reminded = 0 "
+                "AND created_at <= ? ORDER BY id LIMIT ?",
+                (cutoff, limit),
+            ).fetchall()
+        return [self._row(row) for row in rows]
+
+    def mark_reminded(self, item_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE items SET reminded = 1 WHERE id = ?", (item_id,))
+
+    def older_than(self, user_id: int, keep: int = 20) -> list[LibraryItem]:
+        """Всё, что старше keep последних каруселей пользователя."""
+        if keep < 0:
+            raise ValueError("keep не может быть отрицательным")
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM items WHERE user_id = ? ORDER BY id DESC LIMIT -1 OFFSET ?",
+                (user_id, keep),
+            ).fetchall()
+        return [self._row(row) for row in rows]
+
+    def remove(self, item_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
 
     def recent(self, user_id: int, limit: int = 10) -> list[LibraryItem]:
         with self._connect() as conn:
@@ -91,4 +160,7 @@ class Library:
             theme=str(row["theme"]),
             file_ids=tuple(json.loads(row["file_ids"])),
             created_at=str(row["created_at"]),
+            dir=None if row["dir"] is None else str(row["dir"]),
+            claimed=bool(row["claimed"]),
+            reminded=bool(row["reminded"]),
         )
