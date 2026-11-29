@@ -97,6 +97,11 @@ class Payments:
             row = conn.execute("SELECT COUNT(*) AS n FROM payments").fetchone()
         return int(row["n"])
 
+    def forget(self, user_id: int) -> None:
+        """Стирает историю платежей пользователя."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM payments WHERE user_id = ?", (user_id,))
+
     def last(self, user_id: int) -> Receipt | None:
         with self._connect() as conn:
             row = conn.execute(

@@ -13,6 +13,7 @@ from .circle.subs import Cue, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
 from .library import Library
+from .metrics import Metrics
 from .payments import Payments
 from .quota import QuotaStore
 from .referral import Referrals
@@ -106,6 +107,7 @@ class App:
     library: Library
     payments: Payments
     referrals: Referrals
+    metrics: Metrics
     transcriber: Transcriber | None = None
     extra: dict = field(default_factory=dict)
 
@@ -117,6 +119,16 @@ class App:
     def library_dir(self) -> Path:
         """Карусели, которые пользователь может забрать позже."""
         return self.settings.library_dir
+
+    def forget_user(self, user_id: int) -> None:
+        """Стирает всё личное: квоты, карусели с диска, коды и платежи."""
+        for folder in self.library.forget(user_id):
+            root = Path(folder)
+            shutil.rmtree(root, ignore_errors=True)
+            (root.parent / f"{root.name}.zip").unlink(missing_ok=True)
+        self.quota.forget(user_id)
+        self.referrals.forget(user_id)
+        self.payments.forget(user_id)
 
     def make_transcriber(self) -> Transcriber:
         if self.transcriber is None:
@@ -145,4 +157,5 @@ class App:
             library=Library(settings.db_path),
             payments=Payments(settings.db_path),
             referrals=Referrals(settings.db_path),
+            metrics=Metrics(settings.db_path),
         )

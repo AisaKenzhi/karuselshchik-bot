@@ -124,3 +124,11 @@ class Referrals:
                 (owner_id,),
             ).fetchone()
         return int(row["n"])
+
+    def forget(self, user_id: int) -> None:
+        """Убирает и выданные коды, и активации этого пользователя."""
+        with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM referral_codes WHERE owner_id = ? OR used_by = ?",
+                (user_id, user_id),
+            )

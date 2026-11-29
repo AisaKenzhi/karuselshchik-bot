@@ -10,3 +10,6 @@ out/
 *.png
 !assets/**/*.png
 !docs/**/*.png
+
+.coverage
+htmlcov/

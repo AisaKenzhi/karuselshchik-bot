@@ -9,8 +9,10 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand
 
-from .bot import router
+from .backup import run_backups
+from .bot import on_bot_error, router
 from .config import Settings
+from .logging_setup import setup_logging
 from .reminders import run_reminders
 from .service import App
 
@@ -21,6 +23,7 @@ COMMANDS = [
     BotCommand(command="ref", description="Пригласить друга"),
     BotCommand(command="pro", description="PRO за звёзды или по коду"),
     BotCommand(command="cancel", description="Отменить"),
+    BotCommand(command="privacy", description="Что бот хранит"),
     BotCommand(command="help", description="Как пользоваться"),
 ]
 
@@ -41,11 +44,8 @@ def load_env(path: Path = Path(".env")) -> None:
 
 
 async def run() -> None:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
     load_env()
+    setup_logging(os.getenv("LOG_LEVEL", "INFO"))
     settings = Settings.from_env()
     if not settings.bot_token:
         raise SystemExit(
@@ -56,6 +56,7 @@ async def run() -> None:
     bot = Bot(settings.bot_token)
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher.include_router(router)
+    dispatcher.errors.register(on_bot_error)
     await bot.set_my_commands(COMMANDS)
     logging.getLogger(__name__).info(
         "Старт: лимит %s/день, PRO %s/день, whisper=%s",
@@ -67,9 +68,13 @@ async def run() -> None:
         reminders = asyncio.create_task(
             run_reminders(bot, app, age_hours=settings.reminder_hours)
         )
+        backups = asyncio.create_task(
+            run_backups(settings.db_path, settings.data_dir / "backups", keep=7)
+        )
         await dispatcher.start_polling(bot, app=app)
     finally:
         reminders.cancel()
+        backups.cancel()
         await bot.session.close()
 
 

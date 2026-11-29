@@ -136,6 +136,15 @@ class Library:
         with self._connect() as conn:
             conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
 
+    def forget(self, user_id: int) -> list[str]:
+        """Удаляет карусели пользователя и возвращает папки, которые надо стереть."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT dir FROM items WHERE user_id = ? AND dir IS NOT NULL", (user_id,)
+            ).fetchall()
+            conn.execute("DELETE FROM items WHERE user_id = ?", (user_id,))
+        return [str(row["dir"]) for row in rows]
+
     def recent(self, user_id: int, limit: int = 10) -> list[LibraryItem]:
         with self._connect() as conn:
             rows = conn.execute(

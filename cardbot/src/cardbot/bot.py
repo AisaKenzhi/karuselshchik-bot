@@ -18,6 +18,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
     CallbackQuery,
+    ErrorEvent,
     FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -34,6 +35,7 @@ from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
 from .inline import build_inline_results, build_text_results
+from .metrics import CAROUSEL, CIRCLE, ERROR, QUOTA_REFUSED, format_stats
 from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, cleanup
 from .sources import SourceError, fetch_article, find_url, words_to_text
@@ -159,6 +161,7 @@ def _quota_line(quota, until=None) -> str:
 
 
 async def _refuse_quota(message: Message, quota, app: App) -> None:
+    app.metrics.bump(QUOTA_REFUSED)
     await message.answer(
         "Лимит на сегодня закончился: "
         f"{quota.limit} генераций в сутки. Счётчик обнулится в 00:00 UTC.\n\n"
@@ -204,6 +207,44 @@ async def on_start(message: Message, app: App, state: FSMContext) -> None:
         f"{_quota_line(quota)}\n"
         "Подписки на каналы не прошу — просто пользуйся.",
         reply_markup=menu_keyboard(app),
+    )
+
+
+@router.message(Command("stats"))
+async def on_stats(message: Message, app: App) -> None:
+    if message.from_user.id not in app.settings.admins:
+        await message.answer("Это команда админа бота.")
+        return
+    stats = app.metrics.snapshot()
+    plans = app.quota.plan_counts()
+    await message.answer(
+        format_stats(
+            stats,
+            payments=app.payments.count(),
+            pro=plans.get("pro", 0),
+            free=plans.get("free", 0),
+        )
+    )
+
+
+@router.message(Command("forget"))
+async def on_forget(message: Message, app: App) -> None:
+    app.forget_user(message.from_user.id)
+    await message.answer(
+        "Стёр всё, что у меня было про тебя: карусели и файлы, тариф, реферальные коды "
+        "и чеки. Начнём заново — /start.",
+        reply_markup=menu_keyboard(app),
+    )
+
+
+@router.message(Command("privacy"))
+async def on_privacy(message: Message) -> None:
+    await message.answer(
+        "Что я храню: твой id, тариф, счётчик действий за сутки, до 20 последних "
+        "каруселей (картинки и file_id), реферальные коды и номера чеков. "
+        "Тексты заметок и голосовые не сохраняю: обработал и забыл.\n"
+        "Чего не делаю: не передаю данные третьим лицам, не читаю чужие чаты.\n"
+        "/forget удаляет всё личное сразу."
     )
 
 
@@ -608,6 +649,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
             dir=str(out_dir),
         )
         _purge_history(app, callback.from_user.id)
+    app.metrics.bump(CAROUSEL)
     await callback.message.answer(
         f"Готово: {len(result.paths)} карточек 1080×1350, шаблон «{THEMES[theme].name}».\n"
         f"{_quota_line(quota)}\n\n"
@@ -688,6 +730,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         f"Готово: {len(result.cues)} фраз субтитров. Подпись {app.handle} — в кадре."
     )
     await _send_note(message, app, result.path)
+    app.metrics.bump(CIRCLE)
     await message.answer(
         "Рамку можно поменять:", reply_markup=frames_keyboard()
     )
@@ -814,3 +857,19 @@ async def fallback(message: Message, app: App) -> None:
         "Пришли текст (карусель) или видео (кружок) — или выбери в меню.",
         reply_markup=menu_keyboard(app),
     )
+
+
+async def on_bot_error(event: ErrorEvent, app: App) -> bool:
+    """Одна точка логирования ошибок: пишем, считаем, не молчим в чате."""
+    log.exception("handler failed: %s", event.exception, exc_info=event.exception)
+    app.metrics.bump(ERROR)
+    message = getattr(event.update, "message", None)
+    if message is not None:
+        try:
+            await message.answer(
+                "Что-то сломалось на моей стороне. Ошибку записал — попробуй ещё раз "
+                "или пришли другой текст."
+            )
+        except Exception:  # noqa: BLE001 - уведомление уже после сбоя
+            log.warning("could not notify user about the error")
+    return True

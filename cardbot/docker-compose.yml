@@ -1,0 +1,32 @@
+services:
+  bot:
+    build: .
+    image: cardbot:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data
+      HF_HOME: /app/.cache/huggingface
+    volumes:
+      - cardbot-data:/app/data
+      - cardbot-cache:/app/.cache
+    healthcheck:
+      test: ["CMD", "python", "-m", "cardbot.healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+volumes:
+  cardbot-data:
+  cardbot-cache:

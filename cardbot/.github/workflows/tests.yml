@@ -32,6 +32,12 @@ jobs:
       - name: Быстрые тесты (юниты, разметка текста, квоты, инлайн)
         run: pytest -m "not slow"
 
+      - name: Покрытие service, sources и quota
+        run: >
+          pytest -m "not slow"
+          --cov=cardbot.service --cov=cardbot.sources --cov=cardbot.quota
+          --cov-report=term --cov-fail-under=80
+
       - name: Интеграционные тесты (ffmpeg, whisper)
         run: pytest -m slow
         env:

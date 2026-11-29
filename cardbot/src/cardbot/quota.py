@@ -61,6 +61,14 @@ class QuotaStore:
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
 
+    def plan_counts(self) -> dict[str, int]:
+        """Сколько пользователей на каждом тарифе (для /stats)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT plan, COUNT(*) AS n FROM users GROUP BY plan"
+            ).fetchall()
+        return {str(row["plan"]): int(row["n"]) for row in rows}
+
     def plan(self, user_id: int) -> str:
         with self._connect() as conn:
             row = conn.execute(
@@ -89,6 +97,12 @@ class QuotaStore:
                 "plan_until = excluded.plan_until",
                 (user_id, plan, until.isoformat() if until else None),
             )
+
+    def forget(self, user_id: int) -> None:
+        """Стирает тариф и расход этого пользователя."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
 
     def plan_until(self, user_id: int) -> datetime | None:
         with self._connect() as conn:
