@@ -29,6 +29,7 @@ class Settings:
     card_height: int = 1350
     circle_size: int = 640
     max_circle_seconds: float = 60.0
+    max_voice_seconds: float = 300.0
     min_source_chars: int = 180
     max_cards: int = 7
 
@@ -57,4 +58,5 @@ class Settings:
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
             min_source_chars=_int_env("MIN_SOURCE_CHARS", 180),
             max_cards=_int_env("MAX_CARDS", 7),
+            max_voice_seconds=_int_env("MAX_VOICE_SECONDS", 300),
         )

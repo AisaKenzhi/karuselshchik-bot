@@ -27,10 +27,12 @@ _SENTENCE_TAIL = " \t.!?…:;,—–-"
 class TextTooShort(ValueError):
     """Текст короче min_chars — из него не выйдет 5 осмысленных карточек."""
 
-    def __init__(self, length: int, min_chars: int) -> None:
-        super().__init__(f"текст короче {min_chars} символов (получено {length})")
+    def __init__(self, length: int, min_chars: int, reason: str = "") -> None:
+        detail = reason or f"текст короче {min_chars} символов (получено {length})"
+        super().__init__(detail)
         self.length = length
         self.min_chars = min_chars
+        self.reason = detail
 
 
 @dataclass(frozen=True)
@@ -204,11 +206,15 @@ def build_deck(raw: str, min_chars: int = 180, max_cards: int = MAX_CARDS) -> De
         expanded.extend(_split_long(sentence, 220))
     sentences = expanded
     if len(sentences) < 3:
-        raise TextTooShort(len(text), min_chars)
+        raise TextTooShort(
+            len(text), min_chars, "меньше трёх предложений — не из чего собрать карточки"
+        )
 
     title, rest = make_title(sentences)
     if not rest:
-        raise TextTooShort(len(text), min_chars)
+        raise TextTooShort(
+            len(text), min_chars, "после выделения заголовка не осталось текста"
+        )
 
     max_cards = max(MIN_CARDS, min(max_cards, MAX_CARDS))
     # 1 обложка + N блоков + 1 финал; N держим в 3..5, чтобы всего было 5..7.
@@ -217,7 +223,11 @@ def build_deck(raw: str, min_chars: int = 180, max_cards: int = MAX_CARDS) -> De
 
     groups = _balanced_groups(rest, points)
     if len(groups) < 3:
-        raise TextTooShort(len(text), min_chars)
+        raise TextTooShort(
+            len(text),
+            min_chars,
+            "меньше трёх самостоятельных мыслей — добавь пару предложений",
+        )
 
     total = len(groups) + 2
     slides: list[Slide] = []

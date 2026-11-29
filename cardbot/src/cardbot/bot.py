@@ -29,6 +29,7 @@ from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
 from .inline import build_inline_results
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, cleanup
+from .sources import SourceError, fetch_article, find_url, words_to_text
 from .textsplit import TextTooShort
 
 router = Router()
@@ -130,7 +131,8 @@ async def on_start(message: Message, app: App, state: FSMContext) -> None:
 async def on_help(message: Message, app: App) -> None:
     await message.answer(
         "Как пользоваться:\n"
-        "1. «Карусель из текста» → пришли заметку от 180 символов → выбери шаблон.\n"
+        "1. «Карусель из текста» → пришли заметку, голосовое или ссылку на статью "
+        "(от 180 символов) → выбери шаблон.\n"
         "2. «Кружок с субтитрами» → пришли видео до 60 секунд → выбери рамку.\n"
         "3. В любом чате: @"
         f"{app.settings.bot_username} → свои карусели.\n\n"
@@ -197,7 +199,7 @@ async def on_cancel_cb(callback: CallbackQuery, app: App, state: FSMContext) -> 
 async def on_carousel_menu(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(Flow.text)
     await callback.message.edit_text(
-        "Пришли текст: заметку, пост, расшифровку голосового.\n\n"
+        "Пришли текст: заметку, пост, расшифровку голосового — или ссылку на статью.\n\n"
         "От 180 символов. Я достану заголовок и разложу суть на 5–7 карточек."
     )
     await callback.answer()
@@ -229,7 +231,29 @@ async def on_pro_menu(callback: CallbackQuery, app: App) -> None:
 
 @router.message(Flow.text, F.text)
 async def on_source_text(message: Message, app: App, state: FSMContext) -> None:
-    text = (message.text or "").strip()
+    raw = (message.text or "").strip()
+    url = find_url(raw)
+    text = raw
+    status: Message | None = None
+    if url and len(raw) < app.settings.min_source_chars * 2:
+        status = await message.answer("⏳ Читаю статью по ссылке…")
+        try:
+            text = await fetch_article(url)
+        except SourceError as exc:
+            await status.edit_text(
+                f"Ссылку не получилось прочитать: {exc}\n\n"
+                "Пришли текст заметки сообщением — соберу карусель из него."
+            )
+            return
+        await status.edit_text(
+            f"Статья прочитана: {len(text)} символов. Дальше — как с обычным текстом."
+        )
+    await _accept_source_text(message, app, state, text)
+
+
+async def _accept_source_text(
+    message: Message, app: App, state: FSMContext, text: str
+) -> None:
     if len(text) < app.settings.min_source_chars:
         await message.answer(
             f"Мало текста: {len(text)} из {app.settings.min_source_chars} символов. "
@@ -254,6 +278,52 @@ async def on_source_text(message: Message, app: App, state: FSMContext) -> None:
         f"{_quota_line(quota)}",
         reply_markup=themes_keyboard(),
     )
+
+
+@router.message(Flow.text, F.voice | F.audio)
+async def on_source_voice(
+    message: Message, app: App, state: FSMContext, bot: Bot
+) -> None:
+    media = message.voice or message.audio
+    duration = getattr(media, "duration", 0) or 0
+    if duration > app.settings.max_voice_seconds:
+        await message.answer(
+            f"Голосовое длинное: {duration} с. Нужно до "
+            f"{int(app.settings.max_voice_seconds)} секунд — иначе заметка не влезет "
+            "в одну карусель."
+        )
+        return
+    quota = app.quota.peek(message.from_user.id)
+    if not quota.allowed:
+        await _refuse_quota(message, quota, app)
+        return
+
+    work = app.work_dir(message.from_user.id, "voice")
+    source = work / "source.oga"
+    status = await message.answer("⏳ Скачиваю и слушаю голосовое…")
+    await bot.download(media.file_id, destination=source)
+    try:
+        words = await asyncio.to_thread(app.make_transcriber().words, source)
+    except TranscriberUnavailable as exc:
+        await status.edit_text(
+            "Распознавание речи не подключено на сервере: "
+            f"{exc}\nПришли заметку текстом — карусель соберу из него."
+        )
+        cleanup(work)
+        return
+    finally:
+        cleanup(work)
+
+    words = words if isinstance(words, tuple) else tuple(words)
+    text = words_to_text(words)
+    if text:
+        await status.edit_text(f"Расслышал: {len(text)} символов.")
+        await _accept_source_text(message, app, state, text)
+    else:
+        await status.edit_text(
+            "Речь не расслышал. Пришли голосовое ближе к микрофону "
+            "или просто текстом."
+        )
 
 
 @router.callback_query(F.data.startswith("theme:"))
@@ -285,9 +355,9 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         )
     except TextTooShort as exc:
         await callback.message.answer(
-            f"Не хватило материала: {exc.length} символов. Нужно минимум {exc.min_chars}."
+            f"Не хватило материала: {exc.reason}. Пришли заметку подробнее."
         )
-        await cleanup(out_dir)
+        cleanup(out_dir)
         return
 
     try:
@@ -308,7 +378,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
             reply_markup=after_carousel_keyboard(app),
         )
     finally:
-        await cleanup(out_dir)
+        cleanup(out_dir)
     await state.clear()
 
 
@@ -334,7 +404,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
 
     quota = app.quota.consume(message.from_user.id)
     if not quota.allowed:
-        await cleanup(work)
+        cleanup(work)
         await _refuse_quota(message, quota, app)
         return
 
@@ -356,18 +426,18 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
             "Распознавание речи не подключено на сервере: "
             f"{exc}\nКружок без субтитров не делаю — в этом весь смысл."
         )
-        await cleanup(work)
+        cleanup(work)
         return
     except VideoTooLong as exc:
         await status.edit_text(
             f"Видео {exc.duration:.0f} с — дольше лимита {exc.limit:.0f} с."
         )
-        await cleanup(work)
+        cleanup(work)
         return
     except VideoNoteError as exc:
         log.warning("circle failed: %s", exc)
         await status.edit_text("Не смог собрать кружок: файл не читается. Пришли другой.")
-        await cleanup(work)
+        cleanup(work)
         return
 
     words = []
