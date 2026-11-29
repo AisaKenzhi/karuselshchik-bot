@@ -120,3 +120,39 @@ def test_urls_are_shortened_to_hosts():
 def test_emoji_and_quotes_do_not_break_split(sample_text):
     deck = build_deck("🔥 " + sample_text.replace("«", '"').replace("»", '"'))
     assert MIN_CARDS <= len(deck) <= MAX_CARDS
+
+
+def test_title_is_the_strongest_line_not_the_first():
+    text = (
+        "Сегодня я хочу рассказать про то, как мы всей командой переделывали "
+        "оформление каруселей почти два месяца подряд. "
+        "Почему твои карусели не дочитывают? "
+        "Первая причина — первый слайд обещает не то, что даёт второй. "
+        "Вторая причина — финал без призыва к действию."
+    )
+    deck = build_deck(text)
+    assert deck.title == "Почему твои карусели не дочитывают?"
+    assert any("два месяца подряд" in s.body for s in deck.slides)
+
+
+def test_emoji_are_removed_from_cards():
+    text = (
+        "🔥 Карусель без эмодзи 🚀\n\n"
+        "Первый слайд должен давать причину остаться 💡, иначе второй уже не увидят.\n"
+        "Второй слайд продолжает мысль, а не начинает новую.\n"
+        "Третий слайд закрывает крючок и ведёт к финалу."
+    )
+    deck = build_deck(text)
+    everything = " ".join(
+        " ".join([s.title, s.body, *s.bullets]) for s in deck.slides
+    )
+    assert "🔥" not in everything and "🚀" not in everything and "💡" not in everything
+    assert "Карусель без эмодзи" in deck.title
+
+
+def test_long_text_stays_within_card_limit_and_keeps_content():
+    sentence = "Один слайд — одна мысль, иначе читатель закрывает карусель на втором кадре. "
+    text = sentence * 40
+    deck = build_deck(text)
+    assert 5 <= len(deck) <= MAX_CARDS
+    assert all(len(slide.body) > 0 or slide.bullets for slide in deck.slides[1:-1])

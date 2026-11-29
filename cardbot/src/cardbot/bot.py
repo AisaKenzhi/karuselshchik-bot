@@ -229,9 +229,9 @@ async def on_pro_menu(callback: CallbackQuery, app: App) -> None:
     await callback.answer()
 
 
-@router.message(Flow.text, F.text)
+@router.message(Flow.text, F.text | F.caption)
 async def on_source_text(message: Message, app: App, state: FSMContext) -> None:
-    raw = (message.text or "").strip()
+    raw = (message.text or message.caption or "").strip()
     url = find_url(raw)
     text = raw
     status: Message | None = None

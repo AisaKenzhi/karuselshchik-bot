@@ -22,6 +22,18 @@ _SPACES = re.compile(r"[ \t\u00a0\u202f]+")
 _URL = re.compile(r"https?://\S+")
 _MANY_NEWLINES = re.compile(r"\n{3,}")
 _SENTENCE_TAIL = " \t.!?…:;,—–-"
+_EMOJI = re.compile(
+    "["
+    "\U0001f000-\U0001faff"
+    "\U00002600-\U000027bf"
+    "\U00002190-\U000021ff"
+    "\U00002b00-\U00002bff"
+    "\U0000fe0f"
+    "\U0000200d"
+    "]+"
+)
+_QUESTION_HOOKS = ("почему", "как", "зачем", "что", "сколько", "когда")
+_STRONG_STARTS = ("перестань", "хватит", "не делай", "ошибк", "главн")
 
 
 class TextTooShort(ValueError):
@@ -134,19 +146,58 @@ def _force_wrap(text: str, limit: int) -> list[str]:
     return out
 
 
+def _hook_score(sentence: str) -> int:
+    """Насколько строка годится в заголовок: вопрос, цифра, императив, вменяемая длина."""
+    text = sentence.strip()
+    lower = text.lower()
+    score = 0
+    if text.endswith("?"):
+        score += 3
+    if lower.startswith(_QUESTION_HOOKS):
+        score += 3
+    if re.search(r"\d", lower):
+        score += 2
+    if lower.startswith(_STRONG_STARTS):
+        score += 2
+    if 20 <= len(text) <= 78:
+        score += 2
+    if len(text) > 110:
+        score -= 3
+    return score
+
+
+def _title_score(sentences: list[str], index: int) -> int:
+    """Крючок плюс бонус строке-заголовку: короткая первая фраза без точки в конце."""
+    sentence = sentences[index]
+    score = _hook_score(sentence)
+    if index == 0 and not sentence.strip().endswith((".", "!", "?")):
+        score += 4
+    return score
+
+
+def _clean_emoji(text: str) -> str:
+    """Убирает эмодзи: цветных глифов в Inter нет, на карточке были бы пустые квадраты."""
+    cleaned = _EMOJI.sub("", text)
+    return _SPACES.sub(" ", cleaned).strip()
+
+
 def make_title(sentences: list[str], limit: int = 78) -> tuple[str, list[str]]:
-    """Вытаскивает заголовок. Возвращает (заголовок, оставшиеся фразы)."""
+    """Вытаскивает заголовок — самую сильную из первых трёх фраз, а не просто первую."""
     if not sentences:
         return ("", [])
-    first = sentences[0]
-    if len(first) <= limit:
-        title = first.rstrip(_SENTENCE_TAIL)
-        return title, sentences[1:]
-    cut = first.rfind(" ", 0, limit)
+    candidates = range(min(3, len(sentences)))
+    best = max(candidates, key=lambda i: (_title_score(sentences, i), -i))
+    chosen = sentences[best]
+    if len(chosen) <= limit:
+        return chosen.rstrip(" \t.—–-"), [
+            s for i, s in enumerate(sentences) if i != best
+        ]
+    cut = chosen.rfind(" ", 0, limit)
     if cut <= limit // 2:
         cut = limit
-    title = first[:cut].rstrip(_SENTENCE_TAIL)
-    return title, [first] + sentences[1:]
+    title = chosen[:cut].rstrip(_SENTENCE_TAIL)
+    kept = [chosen] + [s for i, s in enumerate(sentences) if i != best]
+    return title, kept
 
 
 def _balanced_groups(sentences: list[str], groups: int) -> list[list[str]]:
@@ -246,7 +297,7 @@ def build_deck(raw: str, min_chars: int = 180, max_cards: int = MAX_CARDS) -> De
         groups.pop(0)
         total -= 1
 
-    slides.append(Slide("cover", title, cover_body, (), 1, total))
+    slides.append(Slide("cover", _clean_emoji(title), _clean_emoji(cover_body), (), 1, total))
 
     index = 2
     for group in groups:
@@ -258,11 +309,20 @@ def build_deck(raw: str, min_chars: int = 180, max_cards: int = MAX_CARDS) -> De
             body = " ".join(group[1:]).strip()
         else:
             point_title, body = "", " ".join(group).strip()
-        slides.append(Slide("point", point_title, body, bullets, index, total))
+        slides.append(
+            Slide(
+                "point",
+                _clean_emoji(point_title),
+                _clean_emoji(body),
+                tuple(_clean_emoji(b) for b in bullets),
+                index,
+                total,
+            )
+        )
         index += 1
 
     slides.append(Slide("closing", "", "", (), total, total))
-    return Deck(tuple(slides), title)
+    return Deck(tuple(slides), _clean_emoji(title))
 
 
 def deck_to_dict(deck: Deck) -> dict:
