@@ -15,6 +15,7 @@ from pathlib import Path
 from .cards.themes import THEMES
 from .cohorts import HORIZONS
 from .cohorts import report as retention_report
+from .flags import KNOWN
 from .metrics import (
     CAROUSEL,
     CIRCLE,
@@ -130,10 +131,32 @@ def overview(app: App) -> Screen:
         (Button("👥 Пользователи", "adm:users:0"), Button("💰 Деньги", "adm:money")),
         (Button("📈 Воронка", "adm:funnel"), Button("📉 Удержание", "adm:retention")),
         (Button("📜 Журнал действий", "adm:audit"), Button("🐞 Ошибки", "adm:errors")),
-        (Button("📣 Рассылка", "adm:bc"), Button("⚙️ Система", "adm:system")),
-        (Button(REFRESH, "adm:overview"),),
+        (Button("📣 Рассылка", "adm:bc"), Button("🚩 Флаги", "adm:flags")),
+        (Button("⚙️ Система", "adm:system"), Button(REFRESH, "adm:overview")),
     )
     return Screen("\n".join(lines), rows)
+
+
+def flags(app: App) -> Screen:
+    """Флаги функций: процент раскатки и переключатели 0/50/100."""
+    store = getattr(app, "flags", None)
+    items = store.all() if store is not None else []
+    lines = ["🚩 Флаги функций", "Флаг без записи выключен; процент стабилен для человека."]
+    rows = []
+    for flag in items:
+        title = KNOWN.get(flag.name, flag.name)
+        lines.append(f"· {flag.line()} — {title}")
+        rows.append(
+            (
+                Button("0 %", f"adm:flag:{flag.name}:0"),
+                Button("50 %", f"adm:flag:{flag.name}:50"),
+                Button("100 %", f"adm:flag:{flag.name}:100"),
+            )
+        )
+    if not items:
+        lines.append("Флагов пока нет.")
+    rows.append((Button("🏠 Обзор", "adm:overview"),))
+    return Screen("\n".join(lines), tuple(rows))
 
 
 def errors(app: App) -> Screen:

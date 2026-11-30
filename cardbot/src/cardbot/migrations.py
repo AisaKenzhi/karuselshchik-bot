@@ -3,7 +3,8 @@
 Максимальная применённая версия хранится в `PRAGMA user_version`. Каждый шаг —
 функция (conn) -> None, применяемая по порядку. Версия 2 добавляет журнал
 действий админа, версия 3 — username и дату регистрации в таблице пользователей,
-версия 4 — таблицу банов; всё остальное создаётся через `CREATE TABLE IF NOT EXISTS`.
+версия 4 — таблицу банов, версия 5 — флаги функций; всё остальное создаётся
+через `CREATE TABLE IF NOT EXISTS`.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 Step = Callable[[sqlite3.Connection], None]
 
@@ -66,7 +67,22 @@ def _bans_table(conn: sqlite3.Connection) -> None:
     )
 
 
-STEPS: dict[int, Step] = {2: _audit_table, 3: _user_names, 4: _bans_table}
+def _flags_table(conn: sqlite3.Connection) -> None:
+    """Таблица флагов; оплата звёздами включена всем, как было до флагов."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS flags ("
+        " name TEXT PRIMARY KEY,"
+        " percent INTEGER NOT NULL DEFAULT 0,"
+        " users TEXT NOT NULL DEFAULT '',"
+        " updated TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO flags (name, percent, users) VALUES ('stars', 100, '')"
+        " ON CONFLICT(name) DO NOTHING"
+    )
+
+
+STEPS: dict[int, Step] = {2: _audit_table, 3: _user_names, 4: _bans_table, 5: _flags_table}
 
 
 def current(path: Path | str) -> int:

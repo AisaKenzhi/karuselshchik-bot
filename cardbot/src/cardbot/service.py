@@ -18,6 +18,7 @@ from .circle.subs import Cue, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
 from .errorlog import ErrorLog
+from .flags import Flags
 from .i18n import Languages
 from .library import Library
 from .limits import Guard
@@ -216,6 +217,7 @@ class App:
     audit: AuditLog | None = None
     errors: ErrorLog = field(default_factory=ErrorLog)
     broadcast: Broadcast = field(default_factory=Broadcast)
+    flags: Flags | None = None
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 
@@ -278,6 +280,7 @@ class App:
             languages=Languages(settings.db_path),
             metrics=Metrics(settings.db_path),
             audit=AuditLog(settings.db_path),
+            flags=Flags(settings.db_path),
             guard=Guard(
                 slots=settings.heavy_slots,
                 queue=settings.queue_limit,

@@ -43,6 +43,7 @@ from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
 from .export import users_csv
 from .factcheck import numbers_warning
+from .flags import KNOWN
 from .i18n import LANGUAGES, detect, normalize, t
 from .inline import build_inline_results, build_text_results
 from .limits import Overloaded
@@ -250,13 +251,14 @@ def after_carousel_keyboard(app: App) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def pro_keyboard(app: App) -> InlineKeyboardMarkup:
+def pro_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
     settings = app.settings
     builder = InlineKeyboardBuilder()
-    builder.button(
-        text=f"⭐ PRO на {settings.pro_days} дней — {settings.pro_stars} звёзд",
-        callback_data="pro:buy",
-    )
+    if user_id is None or app.flags.enabled("stars", user_id):
+        builder.button(
+            text=f"⭐ PRO на {settings.pro_days} дней — {settings.pro_stars} звёзд",
+            callback_data="pro:buy",
+        )
     builder.button(text="🏠 Меню", callback_data="menu:home")
     builder.adjust(1)
     return builder.as_markup()
@@ -491,6 +493,12 @@ def admin_screen(
         return admin.retention(app), None
     if section == "audit":
         return admin.audit(app), None
+    if section == "flag":
+        if len(parts) > 3 and parts[2] in KNOWN and parts[3].isdigit():
+            app.flags.set(parts[2], percent=int(parts[3]))
+            _audit(app, actor, "flag", 0, f"{parts[2]}={parts[3]}%")
+            return admin.flags(app), f"Флаг {parts[2]} → {parts[3]} %"
+        return admin.flags(app), None
     if section == "errors":
         if len(parts) > 2 and parts[2] == "clear":
             app.errors.clear()
@@ -861,9 +869,9 @@ async def _pro_offer(message: Message, app: App, user_id: int, *, edit: bool) ->
         "Есть код — пришли /pro КОД."
     )
     if edit:
-        await message.edit_text(text, reply_markup=pro_keyboard(app))
+        await message.edit_text(text, reply_markup=pro_keyboard(app, user_id))
     else:
-        await message.answer(text, reply_markup=pro_keyboard(app))
+        await message.answer(text, reply_markup=pro_keyboard(app, user_id))
 
 
 @router.callback_query(F.data == "pro:buy")
