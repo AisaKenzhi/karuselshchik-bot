@@ -206,7 +206,7 @@ class WorkingState(FakeState):
 
 
 def test_theme_step_builds_carousel_and_cleans_up(app):
-    from cardbot.bot import on_theme
+    from cardbot.bot import on_theme, on_title_take
 
     callback = FakeCallback("theme:minimal")
     state = WorkingState({"text": LONG_TEXT})
@@ -215,6 +215,10 @@ def test_theme_step_builds_carousel_and_cleans_up(app):
     import asyncio
 
     asyncio.run(on_theme(callback, app, state))
+    # R2.8: после темы сначала выбираем заголовок, карусель собирается по «Этот».
+    assert "Заголовок первой карточки" in callback.message.texts[-1]
+
+    asyncio.run(on_title_take(callback, app, state))
 
     assert callback.message.media_groups, "карусель не отправлена"
     assert "Готово" in callback.message.texts[-1]
@@ -223,7 +227,7 @@ def test_theme_step_builds_carousel_and_cleans_up(app):
 
 
 def test_two_thoughts_get_an_honest_reason(app):
-    from cardbot.bot import on_theme
+    from cardbot.bot import on_theme, on_title_take
 
     two_thoughts = (
         "Карусель начинается со сцены, а не с обобщения про важность контента: "
@@ -237,6 +241,7 @@ def test_two_thoughts_get_an_honest_reason(app):
     import asyncio
 
     asyncio.run(on_theme(callback, app, state))
+    asyncio.run(on_title_take(callback, app, state))
 
     assert "символов" not in callback.message.texts[-1]
     assert "предложени" in callback.message.texts[-1]

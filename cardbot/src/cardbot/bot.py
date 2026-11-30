@@ -37,7 +37,7 @@ from . import admin, broadcast
 from .ab import cta_text, cta_variant, metric_rendered, metric_taken
 from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
 from .cards.previews import preview_paths
-from .cards.themes import THEMES
+from .cards.themes import DEFAULT_THEME, THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
@@ -73,7 +73,7 @@ from .sources import (
     words_to_text,
 )
 from .subscription import is_subscribed
-from .textsplit import MIN_SHORT_CHARS, TextTooShort
+from .textsplit import MIN_SHORT_CHARS, TextTooShort, custom_title, title_variants
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -108,6 +108,7 @@ router.callback_query.outer_middleware(TouchUsers())
 class Flow(StatesGroup):
     text = State()
     theme = State()
+    title = State()
     video = State()
     admin_input = State()
     broadcast_add = State()
@@ -196,6 +197,26 @@ def themes_keyboard(fmt: str = DEFAULT_FORMAT) -> InlineKeyboardMarkup:
     builder.button(text="✖️ Отмена", callback_data="menu:cancel")
     builder.adjust(*rows, len(CARD_FORMATS), 1)
     return builder.as_markup()
+
+
+def title_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="✅ Этот", callback_data="title:take")
+    builder.button(text="🔁 Другой", callback_data="title:next")
+    builder.button(text="✏️ Свой", callback_data="title:own")
+    builder.adjust(2, 1)
+    return builder.as_markup()
+
+
+def title_prompt(variants: list[str], index: int) -> str:
+    """Текст экрана выбора заголовка: варианты пронумерованы, текущий помечен."""
+    lines = ["Заголовок первой карточки:"]
+    for number, variant in enumerate(variants, start=1):
+        mark = "▶ " if number - 1 == index else "   "
+        lines.append(f"{mark}{number}. {variant}")
+    lines.append("")
+    lines.append("«Этот» — взять его, «Другой» — следующий вариант, «Свой» — прислать свой.")
+    return "\n".join(lines)
 
 
 def frames_keyboard(*, with_again: bool = False) -> InlineKeyboardMarkup:
@@ -1362,23 +1383,93 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
     theme = callback.data.split(":", 1)[1]
     data = await state.get_data()
     text = data.get("text")
-    fmt = str(data.get("format") or DEFAULT_FORMAT)
-    size = get_format(fmt)[1]
     if not text:
         await callback.message.edit_text(
             "Текст потерялся. Пришли его ещё раз.", reply_markup=menu_keyboard(app)
         )
         await callback.answer()
         return
+    variants = list(title_variants(text))
+    if not variants:
+        variants = ["Карусель"]
+    await state.update_data(theme=theme, title_variants=variants, title_index=0)
+    await state.set_state(Flow.title)
+    await callback.message.edit_text(title_prompt(variants, 0), reply_markup=title_keyboard())
+    await callback.answer("Выбери заголовок")
+
+
+@router.callback_query(F.data == "title:next")
+async def on_title_next(callback: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    variants = list(data.get("title_variants") or [])
+    if not variants:
+        await callback.answer("Сначала выбери шаблон", show_alert=True)
+        return
+    index = (int(data.get("title_index") or 0) + 1) % len(variants)
+    await state.update_data(title_index=index)
+    await callback.message.edit_text(
+        title_prompt(variants, index), reply_markup=title_keyboard()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "title:own")
+async def on_title_own(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(Flow.title)
+    await callback.message.edit_text(
+        "Пришли свой заголовок одной строкой — до 80 символов. Длиннее обрежу с многоточием."
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "title:take")
+async def on_title_take(callback: CallbackQuery, app: App, state: FSMContext) -> None:
+    data = await state.get_data()
+    variants = list(data.get("title_variants") or [])
+    index = int(data.get("title_index") or 0)
+    title = variants[index] if variants else None
+    await callback.answer("Собираю карточки…")
+    await _render_carousel(callback.message, app, state, callback.from_user.id, data, title)
+
+
+@router.message(Flow.title, F.text)
+async def on_title_text(message: Message, app: App, state: FSMContext) -> None:
+    title, truncated = custom_title(message.text or "")
+    if not title:
+        await message.answer("Пустой заголовок. Пришли текст или выбери вариант кнопкой.")
+        return
+    if truncated:
+        await message.answer(
+            "Заголовок длиннее 80 символов — обрезал и поставил многоточие."
+        )
+    data = await state.get_data()
+    await _render_carousel(message, app, state, message.from_user.id, data, title)
+
+
+async def _render_carousel(
+    message: Message,
+    app: App,
+    state: FSMContext,
+    user_id: int,
+    data: dict,
+    title: str | None,
+) -> None:
+    text = data.get("text")
+    theme = str(data.get("theme") or DEFAULT_THEME)
+    fmt = str(data.get("format") or DEFAULT_FORMAT)
+    size = get_format(fmt)[1]
+    if not text:
+        await message.answer(
+            "Текст потерялся. Пришли его ещё раз.", reply_markup=menu_keyboard(app)
+        )
+        return
     app.metrics.bump_day(THEME)
 
-    user_id = callback.from_user.id
     wait = app.guard.check_rate(user_id)
     if wait:
-        await callback.answer(f"Слишком часто. Подожди {wait:.0f} с.", show_alert=True)
+        await message.answer(f"Слишком часто. Подожди {wait:.0f} с.")
         return
     quota = app.quota.peek(user_id)
-    await callback.answer("Делаю карточки…")
     out_dir = app.library_dir / str(user_id) / secrets.token_hex(8)
     try:
         async with app.guard.heavy(user_id):
@@ -1394,43 +1485,42 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
                 size=size,
                 cache_dir=app.settings.data_dir / "cache",
                 cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
+                title=title,
             )
     except Overloaded:
         cleanup(out_dir)
-        await callback.message.answer(
+        await message.answer(
             "Сейчас собираю твою же карусель — дождись и нажми шаблон снова."
         )
         return
     except TimeoutError:
         cleanup(out_dir)
-        await callback.message.answer(
-            "Не успел собрать за отведённое время. Попробуй ещё раз."
-        )
+        await message.answer("Не успел собрать за отведённое время. Попробуй ещё раз.")
         return
     except TextTooShort as exc:
-        await callback.message.answer(
+        await message.answer(
             f"Не хватило материала: {exc.reason}. Пришли заметку подробнее."
         )
         cleanup(out_dir)
         return
 
-    sent = await callback.message.answer_media_group(
+    sent = await message.answer_media_group(
         _media_for(result.paths, as_documents=app.settings.send_as_documents)
     )
     file_ids = tuple(_remembered_id(item) for item in sent)
     if file_ids:
         app.library.add(
-            callback.from_user.id,
+            user_id,
             result.deck.title,
             theme,
             file_ids,
             dir=str(out_dir),
         )
-        _purge_history(app, callback.from_user.id)
+        _purge_history(app, user_id)
     app.metrics.bump(CAROUSEL)
     app.metrics.bump_day(RENDERED)
-    app.metrics.bump_day(metric_rendered(cta_variant(callback.from_user.id)))
-    await callback.message.answer(
+    app.metrics.bump_day(metric_rendered(cta_variant(user_id)))
+    await message.answer(
         f"Готово: {len(result.paths)} карточек {size_label(size)}, шаблон «{THEMES[theme].name}».\n"
         f"{_quota_line(quota)}\n\n"
         f"В инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\n"

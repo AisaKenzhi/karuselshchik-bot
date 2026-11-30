@@ -180,6 +180,59 @@ def _clean_emoji(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
 
 
+def _prepared_sentences(raw: str) -> list[str]:
+    """Фразы в том виде, из которого собирается колода: склейка, затем длинные режем."""
+    text = normalize(raw)
+    sentences = split_sentences(text)
+    condensed = condense_sentences(sentences)
+    if len(condensed) >= 3 and (len(condensed) >= 4 or len(condensed) == len(sentences)):
+        sentences = condensed
+    expanded: list[str] = []
+    for sentence in sentences:
+        expanded.extend(_split_long(sentence, 220))
+    return expanded or [text]
+
+
+def _as_title(sentence: str, limit: int = 78) -> str:
+    chosen = sentence.strip()
+    if len(chosen) <= limit:
+        return chosen.rstrip(" \t.—–-")
+    cut = chosen.rfind(" ", 0, limit)
+    if cut <= limit // 2:
+        cut = limit
+    return chosen[:cut].rstrip(_SENTENCE_TAIL)
+
+
+def title_variants(raw: str, count: int = 3, limit: int = 78) -> list[str]:
+    """До трёх заголовков на выбор: лучшие фразы из начала заметки, без повторов."""
+    sentences = _prepared_sentences(raw)
+    order = sorted(
+        range(len(sentences)), key=lambda i: (-_title_score(sentences, i), i)
+    )
+    variants: list[str] = []
+    for index in order:
+        candidate = _as_title(sentences[index], limit)
+        if candidate and candidate not in variants:
+            variants.append(candidate)
+        if len(variants) >= count:
+            break
+    return variants
+
+
+TITLE_LIMIT = 80
+
+
+def custom_title(raw: str, limit: int = TITLE_LIMIT) -> tuple[str, bool]:
+    """Свой заголовок: одна строка до `limit` символов; длиннее режем с многоточием."""
+    text = _clean_emoji(_SPACES.sub(" ", raw.replace("\n", " ")))
+    if len(text) <= limit:
+        return text, False
+    cut = text.rfind(" ", 0, limit - 1)
+    if cut <= limit // 3:
+        cut = limit - 1
+    return text[:cut].rstrip(_SENTENCE_TAIL) + "…", True
+
+
 def make_title(sentences: list[str], limit: int = 78) -> tuple[str, list[str]]:
     """Вытаскивает заголовок — самую сильную из первых трёх фраз, а не просто первую."""
     if not sentences:
@@ -294,6 +347,7 @@ def build_deck(
     min_chars: int = 180,
     max_cards: int = MAX_CARDS,
     min_short_chars: int = MIN_SHORT_CHARS,
+    title: str | None = None,
 ) -> Deck:
     text = normalize(raw)
     if len(text) < min_short_chars:
@@ -301,20 +355,16 @@ def build_deck(
     if len(text) < min_chars:
         return _single_card(text)
 
-    sentences = split_sentences(text)
-    condensed = condense_sentences(sentences)
-    if len(condensed) >= 3 and (len(condensed) >= 4 or len(condensed) == len(sentences)):
-        sentences = condensed
-    expanded: list[str] = []
-    for sentence in sentences:
-        expanded.extend(_split_long(sentence, 220))
-    sentences = expanded
+    sentences = _prepared_sentences(text)
     if len(sentences) < 3:
         raise TextTooShort(
             len(text), min_chars, "меньше трёх предложений — не из чего собрать карточки"
         )
 
-    title, rest = make_title(sentences)
+    if title is not None:
+        heading, rest = _clean_emoji(title), sentences
+    else:
+        heading, rest = make_title(sentences)
     if not rest:
         raise TextTooShort(
             len(text), min_chars, "после выделения заголовка не осталось текста"
@@ -350,7 +400,7 @@ def build_deck(
         groups.pop(0)
         total -= 1
 
-    slides.append(Slide("cover", _clean_emoji(title), _clean_emoji(cover_body), (), 1, total))
+    slides.append(Slide("cover", heading, _clean_emoji(cover_body), (), 1, total))
 
     index = 2
     for group in groups:
@@ -375,7 +425,7 @@ def build_deck(
         index += 1
 
     slides.append(Slide("closing", "", "", (), total, total))
-    return Deck(tuple(slides), _clean_emoji(title))
+    return Deck(tuple(slides), heading)
 
 
 def deck_to_dict(deck: Deck) -> dict:

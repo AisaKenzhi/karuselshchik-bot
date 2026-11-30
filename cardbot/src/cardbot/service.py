@@ -58,6 +58,7 @@ def _cache_key(
     max_cards: int,
     min_short_chars: int,
     cta: str | None = None,
+    title: str | None = None,
 ) -> str:
     payload = json.dumps(
         [
@@ -70,6 +71,7 @@ def _cache_key(
             max_cards,
             min_short_chars,
             cta,
+            title,
         ],
         ensure_ascii=False,
     )
@@ -89,9 +91,14 @@ def build_carousel(
     size: tuple[int, int] = (1080, 1350),
     cache_dir: Path | None = None,
     cta: str | None = None,
+    title: str | None = None,
 ) -> CarouselResult:
     deck = build_deck(
-        text, min_chars=min_chars, max_cards=max_cards, min_short_chars=min_short_chars
+        text,
+        min_chars=min_chars,
+        max_cards=max_cards,
+        min_short_chars=min_short_chars,
+        title=title,
     )
     watermark = None
     if with_watermark:
@@ -112,6 +119,7 @@ def build_carousel(
             max_cards,
             min_short_chars,
             cta,
+            title,
         )
         target = cache_dir / key
         marker = target / ".ready"
