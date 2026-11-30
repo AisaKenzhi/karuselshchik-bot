@@ -46,6 +46,12 @@ class Settings:
     max_voice_seconds: float = 300.0
     min_source_chars: int = 180
     max_cards: int = 7
+    heavy_slots: int = 2
+    queue_limit: int = 4
+    rate_per_minute: int = 10
+    task_timeout_seconds: float = 240.0
+    work_ttl_hours: int = 6
+    send_as_documents: bool = False
 
     @property
     def db_path(self) -> Path:
@@ -83,6 +89,7 @@ class Settings:
             pro_daily_limit=_int_env("PRO_DAILY_LIMIT", 200),
             pro_code=os.getenv("PRO_CODE", "").strip(),
             pro_days=_int_env("PRO_DAYS", 30),
+            pro_stars=_int_env("PRO_STARS", 100),
             referral_days=_int_env("REFERRAL_DAYS", 7),
             reminder_hours=_int_env("REMINDER_HOURS", 24),
             admin_ids=os.getenv("ADMIN_IDS", "").strip(),
@@ -93,4 +100,10 @@ class Settings:
             min_source_chars=_int_env("MIN_SOURCE_CHARS", 180),
             max_cards=_int_env("MAX_CARDS", 7),
             max_voice_seconds=_int_env("MAX_VOICE_SECONDS", 300),
+            heavy_slots=_int_env("HEAVY_SLOTS", 2),
+            queue_limit=_int_env("QUEUE_LIMIT", 4),
+            rate_per_minute=_int_env("RATE_PER_MINUTE", 10),
+            task_timeout_seconds=float(_int_env("TASK_TIMEOUT_SECONDS", 240)),
+            work_ttl_hours=_int_env("WORK_TTL_HOURS", 6),
+            send_as_documents=_bool_env("SEND_AS_DOCUMENTS"),
         )

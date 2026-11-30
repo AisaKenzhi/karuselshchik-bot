@@ -31,7 +31,8 @@ cp .env.example .env        # BOT_TOKEN от @BotFather, ADMIN_IDS, REQUIRED_CHA
 
 Нужен `ffmpeg` в `PATH`. Весь разбор — команды, переменные `.env`, устройство модулей, проверки,
 Docker и ограничения — в **[cardbot/README.md](cardbot/README.md)**, план работ — в
-[cardbot/ROADMAP.md](cardbot/ROADMAP.md).
+[cardbot/ROADMAP.md](cardbot/ROADMAP.md), план улучшений — в
+[cardbot/IMPROVEMENTS.md](cardbot/IMPROVEMENTS.md).
 
 Внутри `cardbot/`:
 

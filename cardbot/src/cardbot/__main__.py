@@ -12,6 +12,7 @@ from aiogram.types import BotCommand
 from .backup import run_backups
 from .bot import on_bot_error, router
 from .config import Settings
+from .limits import RetryingSession
 from .logging_setup import setup_logging
 from .reminders import run_reminders
 from .service import App
@@ -53,7 +54,7 @@ async def run() -> None:
         )
 
     app = App.from_settings(settings)
-    bot = Bot(settings.bot_token)
+    bot = Bot(settings.bot_token, session=RetryingSession())
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher.include_router(router)
     dispatcher.errors.register(on_bot_error)

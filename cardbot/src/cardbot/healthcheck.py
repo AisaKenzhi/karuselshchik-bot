@@ -1,11 +1,14 @@
-"""Проверка живости для docker healthcheck: база открывается, данные на месте."""
+"""Проверка живости для docker healthcheck: база, ffmpeg, место, модель."""
 
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import sys
 from pathlib import Path
+
+MIN_FREE_BYTES = 200 * 1024 * 1024
 
 
 def check(data_dir: Path | None = None) -> list[str]:
@@ -18,15 +21,40 @@ def check(data_dir: Path | None = None) -> list[str]:
     database = root / "cardbot.sqlite3"
     if not database.exists():
         problems.append(f"нет базы {database}")
-        return problems
+    else:
+        try:
+            with sqlite3.connect(database, timeout=5) as conn:
+                result = conn.execute("PRAGMA quick_check").fetchone()
+        except sqlite3.Error as exc:
+            problems.append(f"база не открылась: {exc}")
+        else:
+            if not result or result[0] != "ok":
+                problems.append(f"quick_check вернул {result!r}")
+    problems.extend(_runtime_checks(root))
+    return problems
+
+
+def _runtime_checks(root: Path) -> list[str]:
+    problems: list[str] = []
+    if shutil.which("ffmpeg") is None:
+        problems.append("ffmpeg не найден в PATH — кружки не соберутся")
     try:
-        with sqlite3.connect(database, timeout=5) as conn:
-            result = conn.execute("PRAGMA quick_check").fetchone()
-    except sqlite3.Error as exc:
-        problems.append(f"база не открылась: {exc}")
-        return problems
-    if not result or result[0] != "ok":
-        problems.append(f"quick_check вернул {result!r}")
+        free = shutil.disk_usage(root).free
+    except OSError as exc:
+        problems.append(f"не удалось узнать свободное место: {exc}")
+    else:
+        if free < MIN_FREE_BYTES:
+            problems.append(f"мало места: {free // (1024 * 1024)} МБ свободно")
+    try:
+        probe = root / ".healthcheck"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as exc:
+        problems.append(f"в папку данных нельзя писать: {exc}")
+    model = os.getenv("WHISPER_MODEL", "small").strip() or "small"
+    models = root / "models"
+    if os.getenv("WHISPER_PRELOAD") and not any(models.glob(f"*{model}*")):
+        problems.append(f"модель whisper {model} не загружена, а предзагрузка включена")
     return problems
 
 

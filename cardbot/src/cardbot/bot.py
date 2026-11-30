@@ -24,6 +24,7 @@ from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InlineQuery,
+    InputMediaDocument,
     InputMediaPhoto,
     LabeledPrice,
     Message,
@@ -37,6 +38,7 @@ from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
 from .inline import build_inline_results, build_text_results
+from .limits import Overloaded
 from .metrics import CAROUSEL, CIRCLE, ERROR, QUOTA_REFUSED, format_stats
 from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, cleanup
@@ -89,6 +91,23 @@ def frames_keyboard() -> InlineKeyboardMarkup:
     builder.button(text="🏠 Меню", callback_data="menu:home")
     builder.adjust(4, 1)
     return builder.as_markup()
+
+
+DOC_PREFIX = "doc:"
+
+
+def _media_for(paths: tuple[Path, ...], *, as_documents: bool) -> list:
+    """Без флага — фото (Telegram пережимает), с флагом — документы без пережима."""
+    if as_documents:
+        return [InputMediaDocument(media=FSInputFile(path)) for path in paths]
+    return [InputMediaPhoto(media=FSInputFile(path)) for path in paths]
+
+
+def _remembered_id(message) -> str:
+    document = getattr(message, "document", None)
+    if document is not None:
+        return f"{DOC_PREFIX}{document.file_id}"
+    return message.photo[-1].file_id
 
 
 def after_carousel_keyboard(app: App) -> InlineKeyboardMarkup:
@@ -183,6 +202,10 @@ def _subscription_line(app: App) -> str:
     if not channel:
         return "Подписки на каналы не прошу — просто пользуйся."
     return f"Бесплатно — по подписке на канал https://t.me/{channel}."
+
+
+def _queue_hint(exc: Overloaded) -> str:
+    return f" Сейчас ждут: {exc.waiting}." if exc.waiting else ""
 
 
 async def _require_subscription(message: Message, app: App, bot: Bot) -> bool:
@@ -710,9 +733,13 @@ async def on_history_action(callback: CallbackQuery, app: App) -> None:
         await callback.answer("Эта карусель уже удалена.", show_alert=True)
         return
     if action == "s":
-        await callback.message.answer_media_group(
-            [InputMediaPhoto(media=file_id) for file_id in item.file_ids]
-        )
+        media = [
+            InputMediaDocument(media=file_id.removeprefix(DOC_PREFIX))
+            if file_id.startswith(DOC_PREFIX)
+            else InputMediaPhoto(media=file_id)
+            for file_id in item.file_ids
+        ]
+        await callback.message.answer_media_group(media)
     else:
         archive = await asyncio.to_thread(_zip_item, item)
         if archive is None:
@@ -737,21 +764,39 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         await callback.answer()
         return
 
-    quota = app.quota.peek(callback.from_user.id)
+    user_id = callback.from_user.id
+    wait = app.guard.check_rate(user_id)
+    if wait:
+        await callback.answer(f"Слишком часто. Подожди {wait:.0f} с.", show_alert=True)
+        return
+    quota = app.quota.peek(user_id)
     await callback.answer("Делаю карточки…")
-    out_dir = app.library_dir / str(callback.from_user.id) / secrets.token_hex(8)
+    out_dir = app.library_dir / str(user_id) / secrets.token_hex(8)
     try:
-        result = await asyncio.to_thread(
-            build_carousel,
-            text,
-            out_dir=out_dir,
-            theme=theme,
-            handle=app.handle,
-            with_watermark=app.quota.plan(callback.from_user.id) != "pro",
-            min_chars=app.settings.min_source_chars,
-            max_cards=app.settings.max_cards,
-            size=(app.settings.card_width, app.settings.card_height),
+        async with app.guard.heavy(user_id):
+            result = await asyncio.to_thread(
+                build_carousel,
+                text,
+                out_dir=out_dir,
+                theme=theme,
+                handle=app.handle,
+                with_watermark=app.quota.plan(user_id) != "pro",
+                min_chars=app.settings.min_source_chars,
+                max_cards=app.settings.max_cards,
+                size=(app.settings.card_width, app.settings.card_height),
+            )
+    except Overloaded:
+        cleanup(out_dir)
+        await callback.message.answer(
+            "Сейчас собираю твою же карусель — дождись и нажми шаблон снова."
         )
+        return
+    except TimeoutError:
+        cleanup(out_dir)
+        await callback.message.answer(
+            "Не успел собрать за отведённое время. Попробуй ещё раз."
+        )
+        return
     except TextTooShort as exc:
         await callback.message.answer(
             f"Не хватило материала: {exc.reason}. Пришли заметку подробнее."
@@ -760,9 +805,9 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         return
 
     sent = await callback.message.answer_media_group(
-        [InputMediaPhoto(media=FSInputFile(path)) for path in result.paths]
+        _media_for(result.paths, as_documents=app.settings.send_as_documents)
     )
-    file_ids = tuple(item.photo[-1].file_id for item in sent if item.photo)
+    file_ids = tuple(_remembered_id(item) for item in sent)
     if file_ids:
         app.library.add(
             callback.from_user.id,
@@ -794,36 +839,57 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         return
     if not await _require_subscription(message, app, bot):
         return
-    quota = app.quota.peek(message.from_user.id)
+    user_id = message.from_user.id
+    wait = app.guard.check_rate(user_id)
+    if wait:
+        await message.answer(f"Слишком часто: подожди {wait:.0f} с и пришли видео снова.")
+        return
+    if app.guard.busy(user_id):
+        await message.answer("Твой кружок ещё собирается — дождись его.")
+        return
+    quota = app.quota.peek(user_id)
     if not quota.allowed:
         await _refuse_quota(message, quota, app)
         return
 
-    status = await message.answer("⏳ Скачиваю и слушаю речь…")
-    work = app.work_dir(message.from_user.id, "circle")
+    status = await message.answer("⏳ Скачиваю видео…")
+    work = app.work_dir(user_id, "circle")
     source = work / "source.mp4"
     await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
     await bot.download(media.file_id, destination=source)
 
-    quota = app.quota.consume(message.from_user.id)
-    if not quota.allowed:
-        cleanup(work)
-        await _refuse_quota(message, quota, app)
-        return
-
     try:
-        result = await asyncio.to_thread(
-            build_circle,
-            source,
-            out_dir=work,
-            transcriber=app.make_transcriber(),
-            frame="ring",
-            handle=app.handle,
-            accent=CIRCLE_ACCENT,
-            size=app.settings.circle_size,
-            max_seconds=app.settings.max_circle_seconds,
-            work_dir=app.settings.work_dir,
+        async with app.guard.heavy(user_id):
+            quota = app.quota.consume(user_id)
+            if not quota.allowed:
+                cleanup(work)
+                await _refuse_quota(message, quota, app)
+                return
+            await status.edit_text("🎧 Распознаю речь…")
+            result = await asyncio.to_thread(
+                build_circle,
+                source,
+                out_dir=work,
+                transcriber=app.make_transcriber(),
+                frame="ring",
+                handle=app.handle,
+                accent=CIRCLE_ACCENT,
+                size=app.settings.circle_size,
+                max_seconds=app.settings.max_circle_seconds,
+                work_dir=app.settings.work_dir,
+            )
+    except Overloaded as exc:
+        cleanup(work)
+        await status.edit_text(
+            f"Очередь на кружки занята — попробуй через минуту.{_queue_hint(exc)}"
         )
+        return
+    except TimeoutError:
+        cleanup(work)
+        await status.edit_text(
+            "Не успел обработать видео за отведённое время. Пришли покороче."
+        )
+        return
     except TranscriberUnavailable as exc:
         await status.edit_text(
             "Распознавание речи не подключено на сервере: "
@@ -884,18 +950,25 @@ async def on_frame(callback: CallbackQuery, app: App, state: FSMContext) -> None
 
     out = work / f"circle-{frame}.mp4"
     try:
-        await asyncio.to_thread(
-            build_video_note,
-            source,
-            out,
-            cues,
-            frame=frame,
-            accent=CIRCLE_ACCENT,
-            handle=app.handle,
-            size=app.settings.circle_size,
-            max_seconds=app.settings.max_circle_seconds,
-            work_dir=app.settings.work_dir,
-        )
+        async with app.guard.heavy(callback.from_user.id):
+            await asyncio.to_thread(
+                build_video_note,
+                source,
+                out,
+                cues,
+                frame=frame,
+                accent=CIRCLE_ACCENT,
+                handle=app.handle,
+                size=app.settings.circle_size,
+                max_seconds=app.settings.max_circle_seconds,
+                work_dir=app.settings.work_dir,
+            )
+    except Overloaded:
+        await callback.message.answer("Очередь занята — нажми рамку через минуту.")
+        return
+    except TimeoutError:
+        await callback.message.answer("Пересборка не уложилась в лимит времени. Попробуй ещё.")
+        return
     except VideoNoteError as exc:
         log.warning("frame rerender failed: %s", exc)
         await callback.message.answer("Не получилось пересобрать, пришли видео заново.")
@@ -969,7 +1042,11 @@ async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
                 return
         else:
             cleanup(out_dir)
-    items = app.library.recent(query.from_user.id, limit=25)
+    items = [
+        item
+        for item in app.library.recent(query.from_user.id, limit=25)
+        if not any(file_id.startswith(DOC_PREFIX) for file_id in item.file_ids)
+    ]
     results = build_inline_results(
         items, bot_username=app.settings.bot_username, query=query.query
     )

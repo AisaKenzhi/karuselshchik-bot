@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from .circle.subs import Cue, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
 from .library import Library
+from .limits import Guard
 from .metrics import Metrics
 from .payments import Payments
 from .quota import QuotaStore
@@ -100,6 +102,27 @@ def cleanup(directory: Path) -> None:
     shutil.rmtree(directory, ignore_errors=True)
 
 
+def purge_work(root: Path, *, ttl_hours: float, now: float | None = None) -> list[Path]:
+    """Убирает рабочие каталоги старше ttl: после падения они остаются сиротами."""
+    removed: list[Path] = []
+    if not root.is_dir():
+        return removed
+    moment = time.time() if now is None else now
+    for entry in root.iterdir():
+        try:
+            age = moment - entry.stat().st_mtime
+        except OSError:
+            continue
+        if age <= ttl_hours * 3600:
+            continue
+        if entry.is_dir():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)
+        removed.append(entry)
+    return removed
+
+
 @dataclass
 class App:
     settings: Settings
@@ -109,6 +132,7 @@ class App:
     referrals: Referrals
     metrics: Metrics
     transcriber: Transcriber | None = None
+    guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 
     @property
@@ -149,6 +173,7 @@ class App:
     @classmethod
     def from_settings(cls, settings: Settings) -> App:
         settings.ensure_dirs()
+        purge_work(settings.work_dir, ttl_hours=settings.work_ttl_hours)
         return cls(
             settings=settings,
             quota=QuotaStore(
@@ -160,4 +185,10 @@ class App:
             payments=Payments(settings.db_path),
             referrals=Referrals(settings.db_path),
             metrics=Metrics(settings.db_path),
+            guard=Guard(
+                slots=settings.heavy_slots,
+                queue=settings.queue_limit,
+                per_minute=settings.rate_per_minute,
+                task_timeout=settings.task_timeout_seconds,
+            ),
         )
