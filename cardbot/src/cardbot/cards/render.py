@@ -390,6 +390,7 @@ class CardRenderer:
         out_dir: Path,
         *,
         watermark: str | None = None,
+        cta: str | None = None,
     ) -> list[Path]:
         points = [s for s in deck.slides if s.kind == "point"]
         if points:
@@ -401,7 +402,7 @@ class CardRenderer:
             if slide.kind == "cover":
                 image = self.cover(slide)
             elif slide.kind == "closing":
-                image = self.closing(slide, self.theme.cta, watermark)
+                image = self.closing(slide, cta or self.theme.cta, watermark)
             else:
                 image = self.point(slide)
             path = out_dir / f"card_{position:02d}.png"
@@ -423,7 +424,8 @@ def render_deck(
     handle: str = "@cardbot",
     size: tuple[int, int] = (1080, 1350),
     with_watermark: bool = True,
+    cta: str | None = None,
 ) -> list[Path]:
     renderer = CardRenderer(get_theme(theme), size=size, handle=handle)
     label = watermark_label(handle) if with_watermark else None
-    return renderer.render_deck(deck, out_dir, watermark=label)
+    return renderer.render_deck(deck, out_dir, watermark=label, cta=cta)

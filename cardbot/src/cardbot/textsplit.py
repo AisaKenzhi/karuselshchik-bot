@@ -258,6 +258,38 @@ def _single_card(text: str) -> Deck:
     return Deck((Slide("point", "", text.strip(), (), 1, 1),), title)
 
 
+_FILLERS = re.compile(
+    r"(?<![\w-])(?:"
+    r"в общем|в целом|в принципе|в общем-то|в целом-то|"
+    r"кстати(?: говоря)?|честно говоря|скажем так|на самом деле|"
+    r"по сути(?: дела)?|как бы|вообще-то|вообще|значит|"
+    r"так вот|короче(?: говоря)?|собственно(?: говоря)?|"
+    r"ну|вот|типа|это самое"
+    r")(?![\w-])[,:;—–-]*\s*",
+    re.IGNORECASE,
+)
+_LEADING_PUNCT = re.compile(r"^[\s,;:—–-]+")
+
+
+def condense_sentences(sentences: list[str]) -> list[str]:
+    """Убирает вводные слова и точные повторы, не трогая числа и смысл."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for sentence in sentences:
+        line = _LEADING_PUNCT.sub("", _FILLERS.sub(" ", sentence))
+        line = _SPACES.sub(" ", line).strip()
+        if not line:
+            continue
+        if line[:1].islower():
+            line = line[:1].upper() + line[1:]
+        key = re.sub(r"[^\w\s]", "", line).casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(line)
+    return cleaned
+
+
 def build_deck(
     raw: str,
     min_chars: int = 180,
@@ -271,6 +303,9 @@ def build_deck(
         return _single_card(text)
 
     sentences = split_sentences(text)
+    condensed = condense_sentences(sentences)
+    if len(condensed) >= 3 and (len(condensed) >= 4 or len(condensed) == len(sentences)):
+        sentences = condensed
     expanded: list[str] = []
     for sentence in sentences:
         expanded.extend(_split_long(sentence, 220))

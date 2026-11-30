@@ -144,4 +144,10 @@ def format_stats(stats: dict[str, int], *, payments: int, pro: int, free: int) -
         f"Оплат: {payments}",
         f"PRO: {pro}, бесплатных: {free}",
     ]
+    for variant in ("A", "B"):
+        shown = stats.get(f"ab_render_{variant}", 0)
+        taken = stats.get(f"ab_taken_{variant}", 0)
+        if shown or taken:
+            share = f" ({taken * 100 // shown} %)" if shown else ""
+            lines.append(f"CTA {variant}: показан {shown}, забрали {taken}{share}")
     return "\n".join(lines)

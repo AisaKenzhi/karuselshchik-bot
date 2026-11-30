@@ -33,6 +33,7 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from . import admin
+from .ab import cta_text, cta_variant, metric_rendered, metric_taken
 from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
 from .cards.previews import preview_paths
 from .cards.themes import THEMES
@@ -1127,6 +1128,7 @@ async def on_history_action(callback: CallbackQuery, app: App) -> None:
             FSInputFile(archive, filename=f"carousel-{item.id}.zip")
         )
     app.library.mark_claimed(item.id, callback.from_user.id)
+    app.metrics.bump_day(metric_taken(cta_variant(callback.from_user.id)))
     await callback.answer("Отправляю")
 
 
@@ -1178,6 +1180,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
                 max_cards=app.settings.max_cards,
                 size=size,
                 cache_dir=app.settings.data_dir / "cache",
+                cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
             )
     except Overloaded:
         cleanup(out_dir)
@@ -1213,6 +1216,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         _purge_history(app, callback.from_user.id)
     app.metrics.bump(CAROUSEL)
     app.metrics.bump_day(RENDERED)
+    app.metrics.bump_day(metric_rendered(cta_variant(callback.from_user.id)))
     await callback.message.answer(
         f"Готово: {len(result.paths)} карточек {size_label(size)}, шаблон «{THEMES[theme].name}».\n"
         f"{_quota_line(quota)}\n\n"
