@@ -263,9 +263,18 @@ def user_card(app: App, user_id: int) -> Screen:
     else:
         lines.append("⭐ Оплат не было")
     lines.append(f"🎁 Пригласил друзей: {invited}")
+    banned = app.quota.is_banned(user_id)
+    if banned:
+        reason = app.quota.ban_reason(user_id) or ""
+        lines.append("🚫 Забанен" + (f": {reason}" if reason else ""))
     rows = (
         (Button("💎 +30 дней PRO", f"adm:do:pro:{user_id}"),
-         Button("🧹 Сброс дня", f"adm:do:reset:{user_id}")),
+         Button("📅 PRO до даты", f"adm:do:until:{user_id}")),
+        (Button("🧹 Сброс дня", f"adm:do:reset:{user_id}"),
+         Button("♻️ Компенсация", f"adm:do:comp:{user_id}")),
+        (Button("✉️ Написать", f"adm:do:msg:{user_id}"),
+         Button("✅ Разбанить" if banned else "🚫 Забанить",
+                f"adm:do:{'unban' if banned else 'ban'}:{user_id}")),
         (Button("🚪 Стереть данные", f"adm:do:forget:{user_id}"),),
         (Button("⬅️ К списку", "adm:users:0"), Button("🏠 Обзор", "adm:overview")),
     )

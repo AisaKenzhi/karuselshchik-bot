@@ -9,7 +9,7 @@ import secrets
 import shutil
 import sqlite3
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from aiogram import BaseMiddleware, Bot, F, Router
@@ -58,6 +58,7 @@ from .metrics import (
     format_stats,
 )
 from .payments import STARS, parse_payload, pro_payload
+from .quota import _parse_day
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
 from .share import decode_share_text, encode_share_text
 from .sources import (
@@ -80,12 +81,18 @@ MAX_SOURCE_CHARS = 8000
 
 
 class TouchUsers(BaseMiddleware):
-    """Запоминает id, ник и первый день — без этого админка не ищет по нику."""
+    """Запоминает id, ник и первый день и не пускает забаненных."""
 
     async def __call__(self, handler, event, data):
         app = data.get("app")
         user = getattr(event, "from_user", None)
         if app is not None and user is not None and not user.is_bot:
+            if app.quota.is_banned(user.id) and user.id not in app.settings.admins:
+                if isinstance(event, Message):
+                    await event.answer("Доступ к боту закрыт.")
+                else:
+                    await event.answer("Доступ к боту закрыт.", show_alert=True)
+                return None
             try:
                 app.quota.touch(user.id, user.username)
             except sqlite3.Error:
@@ -101,6 +108,7 @@ class Flow(StatesGroup):
     text = State()
     theme = State()
     video = State()
+    admin_input = State()
 
 
 GROUP_TYPES = frozenset({"group", "supergroup"})
@@ -500,6 +508,19 @@ def admin_screen(
             app.forget_user(user_id)
             _audit(app, actor, "forget", user_id)
             return admin.users(app, 0), f"Данные {user_id} стёрты"
+        if action == "ban":
+            app.quota.ban(user_id)
+            _audit(app, actor, "ban", user_id)
+            return admin.user_card(app, user_id), f"{user_id} забанен"
+        if action == "unban":
+            app.quota.unban(user_id)
+            _audit(app, actor, "unban", user_id)
+            return admin.user_card(app, user_id), f"{user_id} разбанен"
+        if action == "comp":
+            until = admin.grant_pro(app, user_id, days=3)
+            admin.clear_day(app, user_id)
+            _audit(app, actor, "comp", user_id, f"до {until:%d.%m.%Y}")
+            return admin.user_card(app, user_id), "Компенсация: +3 дня PRO и сброс дня"
     raise ValueError(f"неизвестный экран панели: {':'.join(parts)}")
 
 
@@ -534,9 +555,24 @@ async def on_users(message: Message, app: App) -> None:
 
 
 @router.callback_query(F.data.startswith("adm:"))
-async def on_admin_callback(callback: CallbackQuery, app: App) -> None:
+async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     if not admin.is_admin(app, callback.from_user.id):
         await callback.answer("Это команда админа бота.", show_alert=True)
+        return
+    parts = (callback.data or "").split(":")
+    if len(parts) > 3 and parts[1] == "do" and parts[2] in {"msg", "until"}:
+        target = int(parts[3])
+        await state.set_state(Flow.admin_input)
+        await state.update_data(target=target, mode=parts[2])
+        await callback.answer()
+        if parts[2] == "msg":
+            await callback.message.answer(
+                f"✉️ Пришли текст для {target} — отправлю как есть. /cancel отменяет."
+            )
+        else:
+            await callback.message.answer(
+                f"📅 Пришли дату, до которой дать PRO для {target}, например 31.12.2026."
+            )
         return
     if callback.data == "adm:csv":
         await callback.answer("Собираю CSV")
@@ -563,6 +599,42 @@ async def on_admin_callback(callback: CallbackQuery, app: App) -> None:
             await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
         except TelegramBadRequest:
             log.info("admin screen unchanged: %s", callback.data)
+
+
+@router.message(Flow.admin_input, F.text)
+async def on_admin_input(
+    message: Message, app: App, state: FSMContext, bot: Bot
+) -> None:
+    """Ввод админа после «✉️ Написать» или «📅 PRO до даты»."""
+    data = await state.get_data()
+    if not admin.is_admin(app, message.from_user.id):
+        await state.clear()
+        return
+    text = (message.text or "").strip()
+    target = int(data.get("target") or 0)
+    mode = data.get("mode")
+    if text == "/cancel":
+        await state.clear()
+        await message.answer("Отменено.")
+        return
+    if mode == "msg":
+        try:
+            await bot.send_message(target, text[:4000])
+        except TelegramBadRequest as exc:
+            await message.answer(f"Не доставлено: {exc.message}")
+            await state.clear()
+            return
+        _audit(app, message.from_user.id, "dm", target, text[:80])
+        await message.answer(f"✉️ Отправлено {target}.")
+    elif mode == "until":
+        day = _parse_day(text)
+        if day is None:
+            await message.answer("Не понял дату. Формат: 31.12.2026")
+            return
+        app.quota.grant_until(target, date.fromisoformat(day))
+        _audit(app, message.from_user.id, "pro_until", target, f"до {day}")
+        await message.answer(f"💎 PRO для {target} до {date.fromisoformat(day):%d.%m.%Y}.")
+    await state.clear()
 
 
 @router.message(Command("forget"))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from .db import ClosingConnection
@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS usage (
     day TEXT NOT NULL,
     used INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS bans (
+    user_id INTEGER PRIMARY KEY,
+    ts TEXT NOT NULL,
+    reason TEXT
 );
 """
 
@@ -241,6 +246,56 @@ class QuotaStore:
         finally:
             conn.close()
         return str(row["first_seen"]) if row and row["first_seen"] else None
+
+    def ban(self, user_id: int, reason: str = "", now: datetime | None = None) -> None:
+        """Закрывает доступ: сообщения такого пользователя бот игнорирует."""
+        moment = now or datetime.now(UTC)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO bans (user_id, ts, reason) VALUES (?, ?, ?)"
+                " ON CONFLICT(user_id) DO UPDATE SET ts = excluded.ts,"
+                " reason = excluded.reason",
+                (user_id, moment.isoformat(), reason),
+            )
+
+    def unban(self, user_id: int) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM bans WHERE user_id = ?", (user_id,))
+            return cursor.rowcount > 0
+
+    def is_banned(self, user_id: int) -> bool:
+        return self.ban_reason(user_id) is not None
+
+    def ban_reason(self, user_id: int) -> str | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT reason FROM bans WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None:
+            return None
+        return str(row["reason"] or "")
+
+    def banned_ids(self) -> list[int]:
+        conn = self._connect()
+        try:
+            rows = conn.execute("SELECT user_id FROM bans ORDER BY user_id").fetchall()
+        finally:
+            conn.close()
+        return [int(row["user_id"]) for row in rows]
+
+    def grant_until(self, user_id: int, day: date) -> None:
+        """PRO до конца указанного дня включительно."""
+        until = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO users (user_id, plan, plan_until) VALUES (?, ?, ?)"
+                " ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan,"
+                " plan_until = excluded.plan_until",
+                (user_id, PRO, until.isoformat()),
+            )
 
     def search(self, query: str, limit: int = 15) -> list[tuple[int, str | None]]:
         """Ищет пользователя по id, нику или дате регистрации.

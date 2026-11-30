@@ -2,8 +2,8 @@
 
 Максимальная применённая версия хранится в `PRAGMA user_version`. Каждый шаг —
 функция (conn) -> None, применяемая по порядку. Версия 2 добавляет журнал
-действий админа, версия 3 — username и дату регистрации в таблице пользователей;
-всё остальное создаётся через `CREATE TABLE IF NOT EXISTS`.
+действий админа, версия 3 — username и дату регистрации в таблице пользователей,
+версия 4 — таблицу банов; всё остальное создаётся через `CREATE TABLE IF NOT EXISTS`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 Step = Callable[[sqlite3.Connection], None]
 
@@ -57,7 +57,16 @@ def _user_names(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN first_seen TEXT")
 
 
-STEPS: dict[int, Step] = {2: _audit_table, 3: _user_names}
+def _bans_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS bans ("
+        " user_id INTEGER PRIMARY KEY,"
+        " ts TEXT NOT NULL,"
+        " reason TEXT)"
+    )
+
+
+STEPS: dict[int, Step] = {2: _audit_table, 3: _user_names, 4: _bans_table}
 
 
 def current(path: Path | str) -> int:
