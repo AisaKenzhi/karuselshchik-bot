@@ -18,6 +18,7 @@ from .config import Settings
 from .library import Library
 from .limits import Guard
 from .metrics import Metrics
+from .migrations import upgrade as upgrade_schema
 from .payments import Payments
 from .quota import QuotaStore
 from .referral import Referrals
@@ -227,6 +228,7 @@ class App:
     @classmethod
     def from_settings(cls, settings: Settings) -> App:
         settings.ensure_dirs()
+        upgrade_schema(settings.db_path)
         purge_work(settings.work_dir, ttl_hours=settings.work_ttl_hours)
         return cls(
             settings=settings,

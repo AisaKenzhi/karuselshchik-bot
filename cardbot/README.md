@@ -217,7 +217,8 @@ CI — `.github/workflows/tests.yml` в корне репозитория (`work
 быстрые тесты, slow-тесты и порог покрытия 80 % для `service.py`, `sources.py`, `quota.py`.
 
 Что дальше — большой план улучшений в [IMPROVEMENTS.md](IMPROVEMENTS.md): приоритеты, оценки,
-приёмка по каждому пункту.
+приёмка по каждому пункту. История изменений — [CHANGELOG.md](CHANGELOG.md), правила участия —
+[CONTRIBUTING.md](CONTRIBUTING.md), решения и их причины — `docs/adr/`.
 
 ## Эксплуатация
 

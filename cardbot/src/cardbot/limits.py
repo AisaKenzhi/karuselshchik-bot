@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
+import os
 import time
 from collections import deque
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import Any
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
+from typing import Any, TextIO
 
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter
@@ -117,3 +120,29 @@ class RetryingSession(AiohttpSession):
                 await asyncio.sleep(delay)
                 delay *= 2
         raise AssertionError("unreachable")
+
+
+@contextmanager
+def single_instance(path: Path) -> Iterator[None]:
+    """Не даёт запустить второй бот на той же базе.
+
+    Два процесса с одним sqlite и одним и тем же токеном Telegram — это двойные
+    ответы, гонки лимитов и трудные для разбора ошибки. Блокировка снимается
+    сама, когда процесс умирает.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle: TextIO = path.open("a+")
+    try:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RuntimeError(
+                f"уже запущен другой экземпляр бота (блокировка {path})"
+            ) from exc
+        handle.seek(0)
+        handle.truncate()
+        handle.write(str(os.getpid()))
+        handle.flush()
+        yield
+    finally:
+        handle.close()

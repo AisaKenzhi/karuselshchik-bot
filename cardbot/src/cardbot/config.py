@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,9 +80,47 @@ class Settings:
                 found.add(int(part))
         return frozenset(found)
 
+    def validate(self) -> Settings:
+        """Проверяет окружение до запуска: понятная ошибка лучше падения в хендлере."""
+        problems: list[str] = []
+        if not re.fullmatch(r"[A-Za-z0-9_]{3,32}", self.bot_username):
+            problems.append("BOT_USERNAME: только латиница, цифры и _, 3–32 символа")
+        if self.required_channel and not re.fullmatch(
+            r"[A-Za-z0-9_]{4,64}", self.required_channel
+        ):
+            problems.append("REQUIRED_CHANNEL: имя канала без @, 4–64 символа")
+        if self.public_base_url and not self.public_base_url.startswith(
+            ("http://", "https://")
+        ):
+            problems.append("PUBLIC_BASE_URL: только http:// или https://")
+        checks = [
+            ("FREE_DAILY_LIMIT", self.free_daily_limit, 0),
+            ("PRO_DAILY_LIMIT", self.pro_daily_limit, self.free_daily_limit),
+            ("PRO_DAYS", self.pro_days, 1),
+            ("PRO_STARS", self.pro_stars, 1),
+            ("REFERRAL_DAYS", self.referral_days, 0),
+            ("REMINDER_HOURS", self.reminder_hours, 1),
+            ("MAX_CARDS", self.max_cards, 1),
+            ("MIN_SOURCE_CHARS", self.min_source_chars, 40),
+            ("HEAVY_SLOTS", self.heavy_slots, 1),
+            ("QUEUE_LIMIT", self.queue_limit, 0),
+            ("RATE_PER_MINUTE", self.rate_per_minute, 1),
+            ("WORK_TTL_HOURS", self.work_ttl_hours, 1),
+        ]
+        for name, value, minimum in checks:
+            if value < minimum:
+                problems.append(f"{name}: {value}, нужно не меньше {minimum}")
+        if self.max_cards > 10:
+            problems.append("MAX_CARDS: больше 10 карточек не поддерживается")
+        if self.task_timeout_seconds <= 0:
+            problems.append("TASK_TIMEOUT_SECONDS: должно быть больше 0")
+        if problems:
+            raise ValueError("неверные настройки:\n- " + "\n- ".join(problems))
+        return self
+
     @classmethod
     def from_env(cls) -> Settings:
-        return cls(
+        settings = cls(
             bot_token=os.getenv("BOT_TOKEN", "").strip(),
             bot_username=os.getenv("BOT_USERNAME", "cardbot").strip().lstrip("@") or "cardbot",
             data_dir=Path(os.getenv("DATA_DIR", "./data")),
@@ -107,3 +146,4 @@ class Settings:
             work_ttl_hours=_int_env("WORK_TTL_HOURS", 6),
             send_as_documents=_bool_env("SEND_AS_DOCUMENTS"),
         )
+        return settings.validate()

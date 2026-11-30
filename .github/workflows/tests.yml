@@ -37,13 +37,41 @@ jobs:
       - name: Быстрые тесты (юниты, разметка текста, квоты, инлайн)
         run: pytest -m "not slow"
 
-      - name: Покрытие service, sources и quota
+      - name: Покрытие service, sources, quota и limits
         run: >
           pytest -m "not slow"
           --cov=cardbot.service --cov=cardbot.sources --cov=cardbot.quota
+          --cov=cardbot.limits
           --cov-report=term --cov-fail-under=80
+
+      - name: Схема базы и healthcheck
+        run: |
+          mkdir -p data
+          python -c "from cardbot.migrations import upgrade; print(upgrade('data/cardbot.sqlite3'))"
+          python -m cardbot.healthcheck
 
       - name: Интеграционные тесты (ffmpeg, whisper)
         run: pytest -m slow
         env:
           HF_HUB_DISABLE_XET: "1"
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Сборка образа
+        uses: docker/build-push-action@v6
+        with:
+          context: cardbot
+          push: false
+          load: true
+          tags: cardbot:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Пакет импортируется в образе
+        run: docker run --rm cardbot:ci python -c "import cardbot, cardbot.bot; print('ok')"

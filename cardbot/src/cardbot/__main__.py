@@ -12,7 +12,7 @@ from aiogram.types import BotCommand
 from .backup import run_backups
 from .bot import on_bot_error, router
 from .config import Settings
-from .limits import RetryingSession
+from .limits import RetryingSession, single_instance
 from .logging_setup import setup_logging
 from .reminders import run_reminders
 from .service import App
@@ -91,10 +91,14 @@ async def warm_transcriber(app: App) -> None:
 
 
 def main() -> None:
-    try:
-        asyncio.run(run())
-    except KeyboardInterrupt:
-        pass
+    load_env()
+    settings = Settings.from_env()
+    settings.ensure_dirs()
+    with single_instance(settings.data_dir / "cardbot.lock"):
+        try:
+            asyncio.run(run())
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":
