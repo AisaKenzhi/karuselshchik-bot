@@ -8,7 +8,7 @@ import logging
 import secrets
 import shutil
 import zipfile
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from aiogram import Bot, F, Router
@@ -39,6 +39,7 @@ from .cards.themes import THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
+from .factcheck import numbers_warning
 from .i18n import LANGUAGES, detect, normalize, t
 from .inline import build_inline_results, build_text_results
 from .limits import Overloaded
@@ -79,6 +80,38 @@ class Flow(StatesGroup):
     text = State()
     theme = State()
     video = State()
+
+
+GROUP_TYPES = frozenset({"group", "supergroup"})
+
+
+def _chat_type(message) -> str:
+    chat = getattr(message, "chat", None)
+    return (getattr(chat, "type", None) or "private")
+
+
+def in_group(message) -> bool:
+    return _chat_type(message) in GROUP_TYPES
+
+
+def quota_key(message) -> int:
+    """В группе лимит общий на чат, в личке — на человека."""
+    if in_group(message):
+        return message.chat.id
+    return message.from_user.id
+
+
+def addressed_to_bot(message, bot_username: str) -> bool:
+    """В группе бот отзывается только на @упоминание или ответ на своё сообщение."""
+    if not in_group(message):
+        return True
+    handle = bot_username.lstrip("@").lower()
+    if "@" + handle in (message.text or message.caption or "").lower():
+        return True
+    reply = getattr(message, "reply_to_message", None)
+    author = getattr(reply, "from_user", None) if reply is not None else None
+    username = (getattr(author, "username", "") or "").lower()
+    return bool(username) and username == handle
 
 
 def _lang(app: App, user) -> str:
@@ -328,6 +361,8 @@ async def on_sub_check(callback: CallbackQuery, app: App, bot: Bot) -> None:
 
 @router.message(CommandStart())
 async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
+    if not addressed_to_bot(message, app.settings.bot_username):
+        return
     await state.clear()
     payload = (message.text or "").split(maxsplit=1)
     app.metrics.bump_day(START)
@@ -833,16 +868,17 @@ async def _accept_source_text(
         return
     if bot is not None and not await _require_subscription(message, app, bot):
         return
-    quota = app.quota.peek(message.from_user.id)
+    quota = app.quota.peek(quota_key(message))
     if not quota.allowed:
         await _refuse_quota(message, quota, app)
         return
-    quota = app.quota.consume(message.from_user.id)
+    quota = app.quota.consume(quota_key(message))
     app.metrics.bump_day(MATERIAL)
     await state.update_data(text=text, format=DEFAULT_FORMAT)
     await state.set_state(Flow.theme)
     await message.answer(
-        t(lang, "theme.prompt", chars=len(text))
+        numbers_warning(text)
+        + t(lang, "theme.prompt", chars=len(text))
         + _quota_line(quota, lang=lang)
         + t(lang, "theme.formats"),
         reply_markup=themes_keyboard(),
@@ -998,6 +1034,24 @@ async def on_history(message: Message, app: App) -> None:
         "Храню 20 штук, старые уходят сами.",
         reply_markup=history_keyboard(items),
     )
+
+
+@router.message(Command("week"))
+async def on_week(message: Message, app: App) -> None:
+    user_id = message.from_user.id
+    since = (datetime.now(UTC) - timedelta(days=7)).date().isoformat()
+    made = app.library.made_since(user_id, since)
+    quota = app.quota.peek(user_id)
+    used_themes = {item.theme for item in made}
+    fresh = [THEMES[key].name for key in THEMES if key not in used_themes][:3]
+    lines = [f"За последние 7 дней каруселей: {len(made)}."]
+    if made:
+        titles = ", ".join(item.title[:30] for item in made[:3])
+        lines.append(f"Последние: {titles}.")
+    lines.append(_quota_line(quota))
+    if fresh:
+        lines.append("Не пробовал темы: " + ", ".join(fresh) + ".")
+    await message.answer("\n".join(lines))
 
 
 @router.message(Command("find"))
@@ -1211,7 +1265,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
 
     try:
         async with app.guard.heavy(user_id):
-            quota = app.quota.consume(user_id)
+            quota = app.quota.consume(quota_key(message))
             app.metrics.bump_day(MATERIAL)
             if not quota.allowed:
                 cleanup(work)

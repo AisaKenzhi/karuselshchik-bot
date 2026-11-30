@@ -178,6 +178,16 @@ class Library:
             conn.execute("DELETE FROM items WHERE user_id = ?", (user_id,))
         return [str(row["dir"]) for row in rows]
 
+    def made_since(self, user_id: int, since: str) -> list[LibraryItem]:
+        """Карусели пользователя, созданные начиная с даты `since` (YYYY-MM-DD)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM items WHERE user_id = ? AND created_at >= ? "
+                "ORDER BY id DESC",
+                (user_id, since),
+            ).fetchall()
+        return [self._row(row) for row in rows]
+
     def search(self, user_id: int, query: str, limit: int = 10) -> list[LibraryItem]:
         """Ищет карусели пользователя по заголовку без учёта регистра.
 
