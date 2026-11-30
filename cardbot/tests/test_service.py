@@ -42,6 +42,22 @@ def test_build_carousel_pro_without_watermark(sample_text, tmp_path):
     assert result.watermark is None
 
 
+def test_build_carousel_square_and_story_sizes(sample_text, tmp_path):
+    from PIL import Image
+
+    for name, size in (("square", (1080, 1080)), ("story", (1080, 1920))):
+        result = build_carousel(
+            sample_text,
+            out_dir=tmp_path / name,
+            theme="neon",
+            with_watermark=False,
+            size=size,
+        )
+        assert result.paths
+        with Image.open(result.paths[0]) as card:
+            assert card.size == size
+
+
 def test_short_text_raises_for_service(tmp_path):
     with pytest.raises(TextTooShort):
         build_carousel("Слишком коротко.", out_dir=tmp_path, min_chars=180)

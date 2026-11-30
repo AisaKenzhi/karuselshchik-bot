@@ -11,6 +11,7 @@ from cardbot.bot import (
     router,
     themes_keyboard,
 )
+from cardbot.cards.formats import CARD_FORMATS
 from cardbot.cards.themes import THEMES
 from cardbot.config import Settings
 from cardbot.quota import Quota
@@ -27,10 +28,11 @@ def _callbacks(markup) -> list[str]:
             if button.callback_data]
 
 
-def test_menu_has_four_entries(app):
+def test_menu_has_five_entries(app):
     assert _callbacks(menu_keyboard(app)) == [
         "menu:carousel",
         "menu:circle",
+        "menu:styles",
         "menu:pro",
         "menu:ref",
     ]
@@ -47,7 +49,17 @@ def test_menu_shows_admin_panel_only_to_admins(tmp_path):
 
 def test_theme_keyboard_covers_all_templates():
     callbacks = _callbacks(themes_keyboard())
-    assert callbacks == [f"theme:{key}" for key in THEMES] + ["menu:cancel"]
+    assert callbacks == (
+        [f"theme:{key}" for key in THEMES]
+        + [f"fmt:{key}" for key in CARD_FORMATS]
+        + ["menu:cancel"]
+    )
+
+
+def test_theme_keyboard_marks_active_format():
+    labels = [b.text for row in themes_keyboard("square").inline_keyboard for b in row]
+    assert "✅ 1:1 · 1080×1080" in labels
+    assert sum(text.startswith("✅") for text in labels) == 1
 
 
 def test_frames_keyboard_offers_all_frames():

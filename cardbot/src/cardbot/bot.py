@@ -33,6 +33,8 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from . import admin
+from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
+from .cards.previews import preview_paths
 from .cards.themes import THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
@@ -62,6 +64,7 @@ def menu_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="📸 Карусель из текста", callback_data="menu:carousel")
     builder.button(text="🎬 Кружок с субтитрами", callback_data="menu:circle")
+    builder.button(text="🎨 Шаблоны", callback_data="menu:styles")
     builder.button(text="💎 PRO", callback_data="menu:pro")
     builder.button(text="🎁 Пригласить друга", callback_data="menu:ref")
     if user_id is not None and admin.is_admin(app, user_id):
@@ -70,15 +73,18 @@ def menu_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def themes_keyboard() -> InlineKeyboardMarkup:
+def themes_keyboard(fmt: str = DEFAULT_FORMAT) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for key, theme in THEMES.items():
         builder.button(text=theme.label, callback_data=f"theme:{key}")
-    builder.button(text="✖️ Отмена", callback_data="menu:cancel")
     rows = [3] * (len(THEMES) // 3)
     if len(THEMES) % 3:
         rows.append(len(THEMES) % 3)
-    builder.adjust(*rows, 1)
+    for key, (label, _size) in CARD_FORMATS.items():
+        mark = "✅ " if key == fmt else ""
+        builder.button(text=f"{mark}{label}", callback_data=f"fmt:{key}")
+    builder.button(text="✖️ Отмена", callback_data="menu:cancel")
+    builder.adjust(*rows, len(CARD_FORMATS), 1)
     return builder.as_markup()
 
 
@@ -402,12 +408,40 @@ async def on_help(message: Message, app: App) -> None:
     await message.answer(
         "Как пользоваться:\n"
         "1. «Карусель из текста» → пришли заметку, голосовое или ссылку на статью "
-        "(от 40 символов) → выбери шаблон.\n"
+        "(от 40 символов) → выбери шаблон и формат (4:5, 1:1, 9:16).\n"
         "2. «Кружок с субтитрами» → пришли видео до 60 секунд → выбери рамку.\n"
         "3. В любом чате: @"
         f"{app.settings.bot_username} → свои карусели.\n\n"
-        "Команды: /limit — остаток на сегодня, /pro — активировать PRO, /cancel — отмена.",
+        "Команды: /styles — все шаблоны картинками, /history — мои карусели, "
+        "/limit — остаток на сегодня, /pro — активировать PRO, /cancel — отмена.",
         reply_markup=menu_keyboard(app),
+    )
+
+
+@router.message(Command("styles"))
+async def on_styles(message: Message) -> None:
+    await _send_previews(message)
+
+
+@router.callback_query(F.data == "menu:styles")
+async def on_styles_button(callback: CallbackQuery) -> None:
+    await callback.answer()
+    await _send_previews(callback.message)
+
+
+async def _send_previews(message: Message) -> None:
+    items = preview_paths()
+    if not items:
+        await message.answer("Превью шаблонов на этом сервере ещё не собраны.")
+        return
+    await message.answer_media_group(
+        [
+            InputMediaPhoto(media=FSInputFile(path), caption=THEMES[key].name)
+            for key, path in items
+        ]
+    )
+    await message.answer(
+        "Пришли заметку — и выбери любой из этих шаблонов, карточки соберутся в нём."
     )
 
 
@@ -656,7 +690,7 @@ async def _accept_source_text(
         await _refuse_quota(message, quota, app)
         return
     quota = app.quota.consume(message.from_user.id)
-    await state.update_data(text=text)
+    await state.update_data(text=text, format=DEFAULT_FORMAT)
     await state.set_state(Flow.theme)
     await message.answer(
         f"Текст принят: {len(text)} символов. Выбери шаблон:\n"
@@ -760,11 +794,25 @@ async def on_history_action(callback: CallbackQuery, app: App) -> None:
     await callback.answer("Отправляю")
 
 
+@router.callback_query(F.data.startswith("fmt:"))
+async def on_format(callback: CallbackQuery, state: FSMContext) -> None:
+    fmt = callback.data.split(":", 1)[1]
+    if fmt not in CARD_FORMATS:
+        await callback.answer("Неизвестный формат.")
+        return
+    await state.update_data(format=fmt)
+    label, size = CARD_FORMATS[fmt]
+    await callback.message.edit_reply_markup(reply_markup=themes_keyboard(fmt))
+    await callback.answer(f"Формат {label}: {size_label(size)}")
+
+
 @router.callback_query(F.data.startswith("theme:"))
 async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     theme = callback.data.split(":", 1)[1]
     data = await state.get_data()
     text = data.get("text")
+    fmt = str(data.get("format") or DEFAULT_FORMAT)
+    size = get_format(fmt)[1]
     if not text:
         await callback.message.edit_text(
             "Текст потерялся. Пришли его ещё раз.", reply_markup=menu_keyboard(app)
@@ -791,7 +839,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
                 with_watermark=app.quota.plan(user_id) != "pro",
                 min_chars=app.settings.min_source_chars,
                 max_cards=app.settings.max_cards,
-                size=(app.settings.card_width, app.settings.card_height),
+                size=size,
                 cache_dir=app.settings.data_dir / "cache",
             )
     except Overloaded:
@@ -828,7 +876,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         _purge_history(app, callback.from_user.id)
     app.metrics.bump(CAROUSEL)
     await callback.message.answer(
-        f"Готово: {len(result.paths)} карточек 1080×1350, шаблон «{THEMES[theme].name}».\n"
+        f"Готово: {len(result.paths)} карточек {size_label(size)}, шаблон «{THEMES[theme].name}».\n"
         f"{_quota_line(quota)}\n\n"
         f"В инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\n"
         "Забрать позже — /history.",
