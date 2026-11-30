@@ -7,11 +7,12 @@ import html
 import logging
 import secrets
 import shutil
+import sqlite3
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from aiogram import Bot, F, Router
+from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.enums import ChatAction
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
@@ -76,6 +77,24 @@ router = Router()
 log = logging.getLogger(__name__)
 
 MAX_SOURCE_CHARS = 8000
+
+
+class TouchUsers(BaseMiddleware):
+    """Запоминает id, ник и первый день — без этого админка не ищет по нику."""
+
+    async def __call__(self, handler, event, data):
+        app = data.get("app")
+        user = getattr(event, "from_user", None)
+        if app is not None and user is not None and not user.is_bot:
+            try:
+                app.quota.touch(user.id, user.username)
+            except sqlite3.Error:
+                log.debug("не удалось записать пользователя %s", user.id, exc_info=True)
+        return await handler(event, data)
+
+
+router.message.outer_middleware(TouchUsers())
+router.callback_query.outer_middleware(TouchUsers())
 
 
 class Flow(StatesGroup):
@@ -496,6 +515,21 @@ async def on_admin(message: Message, app: App) -> None:
         await message.answer("Это команда админа бота.")
         return
     screen = admin.overview(app)
+    await message.answer(screen.text, reply_markup=admin_keyboard(screen))
+
+
+@router.message(Command("users"))
+async def on_users(message: Message, app: App) -> None:
+    """Админский поиск: /users ivan, /users 123456789, /users 30.11.2026."""
+    if not admin.is_admin(app, message.from_user.id):
+        await message.answer("Это команда админа бота.")
+        return
+    args = (message.text or "").split(maxsplit=1)
+    if len(args) == 1:
+        screen = admin.users(app, 0)
+    else:
+        screen = admin.search(app, args[1])
+        _audit(app, message.from_user.id, "find", 0, args[1][:80])
     await message.answer(screen.text, reply_markup=admin_keyboard(screen))
 
 

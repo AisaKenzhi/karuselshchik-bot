@@ -189,13 +189,16 @@ def users(app: App, page: int = 0) -> Screen:
     page = max(0, min(page, pages - 1))
     rows_users = app.quota.users_page(page * USERS_PER_PAGE, USERS_PER_PAGE)
     lines = [f"👥 Пользователи · стр. {page + 1} из {pages} · всего {total}"]
+    lines.append("🔎 Поиск: /users ник, id или дата (30.11.2026)")
     if not rows_users:
         lines.append("Пока никто не писал боту.")
     for user_id, plan in rows_users:
         used = app.quota.used_today(user_id)
         limit = app.quota.limit_for(plan)
         mark = "💎" if plan == PRO else "🟢"
-        lines.append(f"{mark} {user_id} — {used} из {limit} сегодня")
+        nick = app.quota.username(user_id)
+        who = f"@{nick} " if nick else ""
+        lines.append(f"{mark} {user_id} — {who}{used} из {limit} сегодня")
     buttons = [[Button(f"{'💎' if plan == PRO else '🟢'} {user_id}", f"adm:user:{user_id}")]
                for user_id, plan in rows_users]
     nav = []
@@ -208,6 +211,29 @@ def users(app: App, page: int = 0) -> Screen:
     buttons.append([Button("🏠 Обзор", "adm:overview")])
     return Screen("\n".join(lines), tuple(tuple(row) for row in buttons))
 
+def search(app: App, query: str) -> Screen:
+    """Результаты поиска по id, нику или дате регистрации."""
+    found = app.quota.search(query, 15)
+    text = query.strip().lstrip("@").strip()
+    if not found:
+        return Screen(
+            f"🔎 По «{text}» никого не нашёл.\n"
+            "Ищу по id (даже началу), нику и дате первого появления (30.11.2026).",
+            ((Button("👥 Все пользователи", "adm:users:0"), Button("🏠 Обзор", "adm:overview")),),
+        )
+    lines = [f"🔎 По «{text}» нашлось {len(found)}:"]
+    rows = []
+    for user_id, nick in found:
+        plan = app.quota.plan(user_id)
+        mark = "💎" if plan == PRO else "🟢"
+        seen = app.quota.first_seen(user_id)
+        lines.append(
+            f"{mark} {user_id} — @{nick}" + (f" · с {_day(seen)}" if seen else "")
+        )
+        rows.append((Button(f"{mark} {user_id}", f"adm:user:{user_id}"),))
+    rows.append((Button("👥 Все пользователи", "adm:users:0"), Button("🏠 Обзор", "adm:overview")))
+    return Screen("\n".join(lines), tuple(rows))
+
 
 def user_card(app: App, user_id: int) -> Screen:
     plan = app.quota.plan(user_id)
@@ -217,10 +243,15 @@ def user_card(app: App, user_id: int) -> Screen:
     items = app.library.count(user_id)
     receipt = app.payments.last(user_id)
     invited = app.referrals.invited(user_id)
+    nick = app.quota.username(user_id)
+    seen = app.quota.first_seen(user_id)
     lines = [
         f"👤 Пользователь {user_id}",
         f"Тариф: {'💎 PRO' if plan == PRO else '🟢 бесплатный'} · сегодня {used} из {limit}",
     ]
+    lines.append(f"🔗 Ник: @{nick}" if nick else "🔗 Ник: нет (не писал после обновления)")
+    if seen:
+        lines.append(f"📅 Первый раз: {_day(seen)}")
     if plan == PRO and until is not None:
         lines.append(f"PRO до: {until.astimezone(UTC).strftime('%d.%m.%Y %H:%M')}")
     lines.append(f"🗂 Каруселей в истории: {items}")
@@ -322,6 +353,13 @@ def clear_day(app: App, user_id: int) -> None:
 def _moment(value: str) -> str:
     try:
         return datetime.fromisoformat(value).astimezone(UTC).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return value
+
+
+def _day(value: str) -> str:
+    try:
+        return date.fromisoformat(value).strftime("%d.%m.%Y")
     except ValueError:
         return value
 

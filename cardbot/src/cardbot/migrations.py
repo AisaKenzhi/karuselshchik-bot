@@ -2,7 +2,8 @@
 
 Максимальная применённая версия хранится в `PRAGMA user_version`. Каждый шаг —
 функция (conn) -> None, применяемая по порядку. Версия 2 добавляет журнал
-действий админа; всё остальное создаётся через `CREATE TABLE IF NOT EXISTS`.
+действий админа, версия 3 — username и дату регистрации в таблице пользователей;
+всё остальное создаётся через `CREATE TABLE IF NOT EXISTS`.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 Step = Callable[[sqlite3.Connection], None]
 
@@ -30,7 +31,33 @@ def _audit_table(conn: sqlite3.Connection) -> None:
     )
 
 
-STEPS: dict[int, Step] = {2: _audit_table}
+def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    return {str(row[1]) for row in rows}
+
+
+def _user_names(conn: sqlite3.Connection) -> None:
+    """username и first_seen в users: поиск в админке по нику и дате регистрации.
+
+    На новой базе таблицы ещё нет — создаём её сразу с нужными колонками;
+    на старой — добавляем недостающие через ALTER TABLE.
+    """
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS users ("
+        " user_id INTEGER PRIMARY KEY,"
+        " plan TEXT NOT NULL DEFAULT 'free',"
+        " plan_until TEXT,"
+        " username TEXT,"
+        " first_seen TEXT)"
+    )
+    columns = _columns(conn, "users")
+    if "username" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN username TEXT")
+    if "first_seen" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN first_seen TEXT")
+
+
+STEPS: dict[int, Step] = {2: _audit_table, 3: _user_names}
 
 
 def current(path: Path | str) -> int:

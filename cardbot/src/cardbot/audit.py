@@ -20,6 +20,7 @@ ACTIONS = {
     "forget": "стёр данные",
     "grant_stars": "PRO за звёзды",
     "export": "выгрузил CSV",
+    "find": "искал пользователя",
 }
 
 

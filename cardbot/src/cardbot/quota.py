@@ -18,7 +18,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     user_id INTEGER PRIMARY KEY,
     plan TEXT NOT NULL DEFAULT 'free',
-    plan_until TEXT
+    plan_until TEXT,
+    username TEXT,
+    first_seen TEXT
 );
 CREATE TABLE IF NOT EXISTS usage (
     user_id INTEGER NOT NULL,
@@ -47,6 +49,22 @@ def utc_day(now: datetime | None = None) -> str:
     if moment.tzinfo is not None:
         moment = moment.astimezone(UTC)
     return moment.date().isoformat()
+
+
+DAY_FORMATS = ("%d.%m.%Y", "%Y-%m-%d", "%d.%m.%y")
+
+
+def _parse_day(text: str) -> str | None:
+    """Понимает 30.11.2026, 2026-11-30 и 30.11.26 — иначе None."""
+    if "." not in text and "-" not in text:
+        return None
+    for fmt in DAY_FORMATS:
+        try:
+            parsed = datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+        return parsed.date().isoformat()
+    return None
 
 
 class QuotaStore:
@@ -183,6 +201,82 @@ class QuotaStore:
                 "SELECT MIN(day) AS day FROM usage WHERE user_id = ?", (user_id,)
             ).fetchone()
         return str(row["day"]) if row and row["day"] else None
+
+    def touch(
+        self, user_id: int, username: str | None, now: datetime | None = None
+    ) -> None:
+        """Запоминает ник и день первого появления — по ним ищет админка.
+
+        Дата ставится один раз и потом не перезаписывается; ник обновляется
+        при каждом апдейте, потому что человек может его сменить.
+        """
+        moment = now or datetime.now(UTC)
+        day = moment.date().isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO users (user_id, plan, username, first_seen)"
+                " VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(user_id) DO UPDATE SET"
+                " username = excluded.username,"
+                " first_seen = COALESCE(users.first_seen, excluded.first_seen)",
+                (user_id, FREE, username, day),
+            )
+
+    def username(self, user_id: int) -> str | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT username FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        return str(row["username"]) if row and row["username"] else None
+
+    def first_seen(self, user_id: int) -> str | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT first_seen FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        finally:
+            conn.close()
+        return str(row["first_seen"]) if row and row["first_seen"] else None
+
+    def search(self, query: str, limit: int = 15) -> list[tuple[int, str | None]]:
+        """Ищет пользователя по id, нику или дате регистрации.
+
+        Цифры — id (полный или началом), `@ник` или просто слово — ник без
+        учёта регистра, `30.11.2026` и `2026-11-30` — дата первого появления.
+        """
+        text = query.strip().lstrip("@").strip()
+        if not text:
+            return []
+        source = (
+            "FROM (SELECT user_id FROM users UNION SELECT user_id FROM usage) AS ids"
+            " LEFT JOIN users AS u ON u.user_id = ids.user_id"
+        )
+        day = _parse_day(text)
+        if text.isdigit():
+            where = "ids.user_id = ? OR CAST(ids.user_id AS TEXT) LIKE ?"
+            params: tuple = (int(text), f"{text}%")
+        elif day is not None:
+            where, params = "u.first_seen = ?", (day,)
+        else:
+            escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            where, params = "u.username LIKE ? ESCAPE '\\' COLLATE NOCASE", (f"%{escaped}%",)
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                f"SELECT ids.user_id AS user_id, u.username AS username {source}"
+                f" WHERE {where} ORDER BY ids.user_id LIMIT ?",
+                (*params, max(1, limit)),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [
+            (int(row["user_id"]), str(row["username"]) if row["username"] else None)
+            for row in rows
+        ]
 
     def usage_totals(self, now: datetime | None = None) -> tuple[int, int]:
         """Действий за сегодня и сколько пользователей ими пользовались."""

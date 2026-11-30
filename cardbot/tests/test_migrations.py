@@ -40,6 +40,22 @@ def test_audit_table_accepts_a_row(tmp_path: Path):
     assert row == (1, "pro", 20)
 
 
+def test_upgrade_adds_user_names_to_old_users_table(tmp_path: Path):
+    database = tmp_path / "db.sqlite3"
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            "CREATE TABLE users (user_id INTEGER PRIMARY KEY, plan TEXT NOT NULL,"
+            " plan_until TEXT)"
+        )
+        conn.execute("INSERT INTO users (user_id, plan) VALUES (5, 'free')")
+        conn.execute("PRAGMA user_version = 2")
+    upgrade(database)
+    with sqlite3.connect(database) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        assert {"username", "first_seen"} <= columns
+        assert conn.execute("SELECT plan FROM users WHERE user_id = 5").fetchone() == ("free",)
+
+
 def test_upgrade_keeps_existing_data(tmp_path: Path):
     database = tmp_path / "db.sqlite3"
     with sqlite3.connect(database) as conn:
