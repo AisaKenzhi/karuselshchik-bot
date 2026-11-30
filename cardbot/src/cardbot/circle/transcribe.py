@@ -68,11 +68,13 @@ class FasterWhisperTranscriber:
         device: str = "cpu",
         download_root: Path | None = None,
         attempts: int = 2,
+        language: str | None = "ru",
     ) -> None:
         self.model_size = model_size
         self.device = device
         self.download_root = download_root
         self.attempts = max(1, attempts)
+        self.language = language
         self._model = None
         self._lock = threading.Lock()
 
@@ -138,7 +140,7 @@ class FasterWhisperTranscriber:
             return ()
         segments, _info = model.transcribe(
             audio,
-            language="ru",
+            language=self.language,
             word_timestamps=True,
             vad_filter=True,
             beam_size=1,
@@ -154,5 +156,11 @@ class FasterWhisperTranscriber:
         return tuple(collected)
 
 
-def get_transcriber(model_size: str = "small", download_root: Path | None = None) -> Transcriber:
-    return FasterWhisperTranscriber(model_size, download_root=download_root)
+def get_transcriber(
+    model_size: str = "small",
+    download_root: Path | None = None,
+    language: str | None = "ru",
+) -> Transcriber:
+    return FasterWhisperTranscriber(
+        model_size, download_root=download_root, language=language
+    )

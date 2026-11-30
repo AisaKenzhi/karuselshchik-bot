@@ -65,6 +65,12 @@ BLOCK_TAGS = frozenset(
 )
 
 
+TELEGRAM_POST_RE = re.compile(
+    r"^https?://(?:t\.me|telegram\.me)/([A-Za-z0-9_]{3,})/(\d+)(?:[/?#].*)?$"
+)
+MIN_POST_CHARS = 40
+
+
 class SourceError(RuntimeError):
     """Ссылку или аудио не удалось превратить в текст."""
 
@@ -193,17 +199,71 @@ async def _ensure_public(host: str | None) -> None:
             raise BlockedAddress("Ссылка ведёт во внутреннюю сеть — так нельзя.")
 
 
-async def fetch_article(
+class _PostText(HTMLParser):
+    """Текст поста Telegram: блок с классом tgme_widget_message_text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._depth = 0
+        self._parts: list[str] = []
+        self._done = False
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        tag = tag.lower()
+        if self._done:
+            return
+        if tag == "div":
+            classes = dict(attrs).get("class") or ""
+            if self._depth:
+                self._depth += 1
+            elif "tgme_widget_message_text" in classes:
+                self._depth = 1
+            return
+        if self._depth and tag == "br":
+            self._parts.append("\n")
+        elif self._depth and tag in BLOCK_TAGS:
+            self._parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._done or not self._depth:
+            return
+        if tag.lower() == "div":
+            self._depth -= 1
+            if self._depth == 0:
+                self._done = True
+        elif tag.lower() in BLOCK_TAGS:
+            self._parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._depth and not self._done:
+            self._parts.append(data)
+
+    @property
+    def text(self) -> str:
+        return _clean(self._parts)
+
+
+def extract_post_text(markup: str) -> str:
+    """Текст поста из HTML-виджета t.me/...?embed=1."""
+    parser = _PostText()
+    parser.feed(markup)
+    parser.close()
+    text = parser.text
+    if len(text) < MIN_POST_CHARS:
+        raise SourceError(
+            "В посте нет текста — возможно, канал закрытый или это только фото. "
+            "Скопируй текст заметки вручную."
+        )
+    return text
+
+
+async def _fetch_html(
     url: str,
     *,
     timeout: float = DEFAULT_TIMEOUT,
     max_bytes: int = MAX_PAGE_BYTES,
 ) -> str:
-    """Скачивает страницу и возвращает её основной текст.
-
-    Каждый хоп редиректа проверяется заново: иначе публичный адрес мог бы увести
-    запрос на 127.0.0.1 или 169.254.169.254 (метаданные облака).
-    """
+    """Скачивает страницу, проверяя адрес на каждом хопе редиректа."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"}:
         raise SourceError("Поддерживаются только ссылки http и https.")
@@ -233,7 +293,46 @@ async def fetch_article(
     except TimeoutError as exc:
         raise SourceError(f"Сайт не ответил за {timeout:.0f} с.") from exc
 
-    return extract_article_text(body.decode(charset, "ignore"))
+    return body.decode(charset, "ignore")
+
+
+async def fetch_article(
+    url: str,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    max_bytes: int = MAX_PAGE_BYTES,
+) -> str:
+    """Скачивает страницу и возвращает её основной текст.
+
+    Каждый хоп редиректа проверяется заново: иначе публичный адрес мог бы увести
+    запрос на 127.0.0.1 или 169.254.169.254 (метаданные облака).
+    """
+    markup = await _fetch_html(url, timeout=timeout, max_bytes=max_bytes)
+    return extract_article_text(markup)
+
+
+def is_telegram_post(url: str) -> bool:
+    return bool(TELEGRAM_POST_RE.match(url or ""))
+
+
+def telegram_embed_url(url: str) -> str:
+    match = TELEGRAM_POST_RE.match(url or "")
+    if not match:
+        raise SourceError("Это не ссылка на пост Telegram.")
+    return f"https://t.me/{match.group(1)}/{match.group(2)}?embed=1&mode=tme"
+
+
+async def fetch_post(
+    url: str,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    max_bytes: int = MAX_PAGE_BYTES,
+) -> str:
+    """Текст публичного поста Telegram через веб-виджет поста."""
+    markup = await _fetch_html(
+        telegram_embed_url(url), timeout=timeout, max_bytes=max_bytes
+    )
+    return extract_post_text(markup)
 
 
 async def _follow(session: aiohttp.ClientSession, url: str):

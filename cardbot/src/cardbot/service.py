@@ -215,8 +215,12 @@ class App:
 
     def make_transcriber(self) -> Transcriber:
         if self.transcriber is None:
+            code = self.settings.whisper_language.strip().lower()
+            language = None if code in {"", "auto", "any"} else code
             self.transcriber = get_transcriber(
-                self.settings.whisper_model, self.settings.data_dir / "models"
+                self.settings.whisper_model,
+                self.settings.data_dir / "models",
+                language=language,
             )
         return self.transcriber
 

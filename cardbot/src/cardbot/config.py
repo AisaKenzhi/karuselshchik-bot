@@ -39,6 +39,7 @@ class Settings:
     required_channel: str = "kenzhiraw"
     whisper_model: str = "small"
     whisper_preload: bool = False
+    whisper_language: str = "auto"
     public_base_url: str = ""
     card_width: int = 1080
     card_height: int = 1350
@@ -141,6 +142,7 @@ class Settings:
             required_channel=os.getenv("REQUIRED_CHANNEL", "kenzhiraw").strip().lstrip("@"),
             whisper_model=os.getenv("WHISPER_MODEL", "small").strip() or "small",
             whisper_preload=_bool_env("WHISPER_PRELOAD"),
+            whisper_language=os.getenv("WHISPER_LANGUAGE", "auto").strip() or "auto",
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
             min_source_chars=_int_env("MIN_SOURCE_CHARS", 180),
             max_cards=_int_env("MAX_CARDS", 7),

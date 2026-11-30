@@ -55,7 +55,14 @@ from .metrics import (
 )
 from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
-from .sources import SourceError, fetch_article, find_url, words_to_text
+from .sources import (
+    SourceError,
+    fetch_article,
+    fetch_post,
+    find_url,
+    is_telegram_post,
+    words_to_text,
+)
 from .subscription import is_subscribed
 from .textsplit import MIN_SHORT_CHARS, TextTooShort
 
@@ -124,14 +131,18 @@ def themes_keyboard(fmt: str = DEFAULT_FORMAT) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def frames_keyboard() -> InlineKeyboardMarkup:
+def frames_keyboard(*, with_again: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="Кольцо", callback_data="frame:ring")
     builder.button(text="Неон", callback_data="frame:neon")
     builder.button(text="Стикер", callback_data="frame:sticker")
     builder.button(text="Без рамки", callback_data="frame:none")
     builder.button(text="🏠 Меню", callback_data="menu:home")
-    builder.adjust(4, 1)
+    if with_again:
+        builder.button(text="🆕 Ещё одну", callback_data="again")
+        builder.adjust(4, 1, 1)
+    else:
+        builder.adjust(4, 1)
     return builder.as_markup()
 
 
@@ -154,6 +165,7 @@ def _remembered_id(message) -> str:
 
 def after_carousel_keyboard(app: App) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
+    builder.button(text="🆕 Ещё одну", callback_data="again")
     builder.button(text="🔁 Другая тема", callback_data="menu:carousel")
     builder.button(text="🎬 Сделать кружок", callback_data="menu:circle")
     builder.row(
@@ -728,14 +740,21 @@ async def on_ref_menu(callback: CallbackQuery, app: App) -> None:
 
 @router.message(Flow.text, F.text | F.caption)
 async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
+    group = getattr(message, "media_group_id", None)
+    if group:
+        _collect_album(message, app, state, bot, group)
+        return
     raw = (message.text or message.caption or "").strip()
     url = find_url(raw)
     text = raw
     status: Message | None = None
     if url and len(raw) < app.settings.min_source_chars * 2:
-        status = await message.answer("⏳ Читаю статью по ссылке…")
+        post = is_telegram_post(url)
+        status = await message.answer(
+            "⏳ Читаю пост в Telegram…" if post else "⏳ Читаю статью по ссылке…"
+        )
         try:
-            text = await fetch_article(url)
+            text = await (fetch_post(url) if post else fetch_article(url))
         except SourceError as exc:
             await status.edit_text(
                 f"Ссылку не получилось прочитать: {exc}\n\n"
@@ -743,9 +762,43 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
             )
             return
         await status.edit_text(
-            f"Статья прочитана: {len(text)} символов. Дальше — как с обычным текстом."
+            f"{'Пост прочитан' if post else 'Статья прочитана'}: "
+            f"{len(text)} символов. Дальше — как с обычным текстом."
         )
     await _accept_source_text(message, app, state, text, bot)
+
+
+ALBUM_WINDOW = 1.2
+
+
+def _album_buffers(app: App) -> dict[str, list]:
+    return app.extra.setdefault("albums", {})
+
+
+def _collect_album(message: Message, app: App, state: FSMContext, bot: Bot, group: str) -> None:
+    """Копит подписи альбома: Telegram присылает каждое фото отдельным апдейтом."""
+    buffers = _album_buffers(app)
+    buffers.setdefault(group, []).append(message)
+    tasks = app.extra.setdefault("album_tasks", {})
+    if group in tasks:
+        return
+
+    async def flush() -> None:
+        await asyncio.sleep(ALBUM_WINDOW)
+        messages = buffers.pop(group, [])
+        tasks.pop(group, None)
+        messages.sort(key=lambda item: item.message_id)
+        captions = [(item.caption or "").strip() for item in messages]
+        text = "\n\n".join(dict.fromkeys(part for part in captions if part))
+        if not text:
+            await message.answer(
+                "В альбоме нет подписи. Пришли текст заметки сообщением — "
+                "соберу карусель из него."
+            )
+            return
+        await _accept_source_text(messages[0], app, state, text, bot)
+
+    tasks[group] = asyncio.create_task(flush())
 
 
 async def _accept_source_text(
@@ -1126,7 +1179,18 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     await _send_note(message, app, result.path)
     app.metrics.bump(CIRCLE)
     await message.answer(
-        "Рамку можно поменять:", reply_markup=frames_keyboard()
+        "Рамку можно поменять:", reply_markup=frames_keyboard(with_again=True)
+    )
+
+
+@router.callback_query(F.data == "again")
+async def on_again(callback: CallbackQuery, app: App, state: FSMContext) -> None:
+    await state.set_state(Flow.text)
+    await state.update_data(text=None, cues=None, format=DEFAULT_FORMAT)
+    await callback.answer()
+    await callback.message.answer(
+        "Пришли новую заметку, ссылку или голосовое — соберу следующую карусель.",
+        reply_markup=menu_keyboard(app, callback.from_user.id),
     )
 
 
