@@ -33,7 +33,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from . import admin
+from . import admin, broadcast
 from .ab import cta_text, cta_variant, metric_rendered, metric_taken
 from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
 from .cards.previews import preview_paths
@@ -109,6 +109,7 @@ class Flow(StatesGroup):
     theme = State()
     video = State()
     admin_input = State()
+    broadcast_add = State()
 
 
 GROUP_TYPES = frozenset({"group", "supergroup"})
@@ -565,6 +566,37 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
         await callback.answer("Это команда админа бота.", show_alert=True)
         return
     parts = (callback.data or "").split(":")
+    if callback.data == "adm:bc":
+        await state.set_state(Flow.broadcast_add)
+        await callback.answer()
+        await callback.message.answer(
+            "📣 Пришли текст рассылки — сначала покажу превью тебе. /cancel отменяет."
+        )
+        return
+    if (callback.data or "").startswith("adm:bc:"):
+        if callback.data == "adm:bc:stop":
+            app.broadcast.stop()
+            await callback.answer("Останавливаю после текущего сообщения", show_alert=True)
+            return
+        text = (await state.get_data()).get("text") or ""
+        await state.clear()
+        if callback.data == "adm:bc:off":
+            await callback.answer("Отменено")
+            return
+        await callback.answer()
+        app.broadcast.start()
+        people = app.quota.recipients()
+        await callback.message.answer(f"📣 Шлю {len(people)} — можно остановить кнопкой ниже.")
+        report = await broadcast.run(
+            text,
+            people,
+            lambda user_id, body: callback.bot.send_message(user_id, body),
+            broadcast=app.broadcast,
+            skip={callback.from_user.id},
+        )
+        _audit(app, callback.from_user.id, "broadcast", 0, report.line())
+        await callback.message.answer("📣 " + report.line())
+        return
     if len(parts) > 3 and parts[1] == "do" and parts[2] in {"msg", "until"}:
         target = int(parts[3])
         await state.set_state(Flow.admin_input)
@@ -604,6 +636,40 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
             await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
         except TelegramBadRequest:
             log.info("admin screen unchanged: %s", callback.data)
+
+
+@router.message(Flow.broadcast_add, F.text)
+async def on_broadcast_text(message: Message, app: App, state: FSMContext) -> None:
+    """Первый шаг рассылки: текст от админа и превью ему же."""
+    if not admin.is_admin(app, message.from_user.id):
+        await state.clear()
+        return
+    text = (message.text or "").strip()
+    if text == "/cancel":
+        await state.clear()
+        await message.answer("Отменено.")
+        return
+    try:
+        text = broadcast.check_text(text)
+    except ValueError:
+        await message.answer("Пустой текст — пришли саму рассылку.")
+        return
+    await state.update_data(text=text)
+    await state.set_state(None)
+    total = len(app.quota.recipients())
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=f"✅ Отправить {total}", callback_data="adm:bc:go"),
+                InlineKeyboardButton(text="❌ Отмена", callback_data="adm:bc:off"),
+            ],
+            [InlineKeyboardButton(text="⏹ Стоп во время рассылки", callback_data="adm:bc:stop")],
+        ]
+    )
+    await message.answer(
+        f"👀 Превью — так увидят остальные. Получателей: {total}.\n\n{text}",
+        reply_markup=keyboard,
+    )
 
 
 @router.message(Flow.admin_input, F.text)

@@ -130,7 +130,8 @@ def overview(app: App) -> Screen:
         (Button("👥 Пользователи", "adm:users:0"), Button("💰 Деньги", "adm:money")),
         (Button("📈 Воронка", "adm:funnel"), Button("📉 Удержание", "adm:retention")),
         (Button("📜 Журнал действий", "adm:audit"), Button("🐞 Ошибки", "adm:errors")),
-        (Button("⚙️ Система", "adm:system"), Button(REFRESH, "adm:overview")),
+        (Button("📣 Рассылка", "adm:bc"), Button("⚙️ Система", "adm:system")),
+        (Button(REFRESH, "adm:overview"),),
     )
     return Screen("\n".join(lines), rows)
 

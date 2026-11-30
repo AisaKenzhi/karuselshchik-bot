@@ -297,6 +297,18 @@ class QuotaStore:
                 (user_id, PRO, until.isoformat()),
             )
 
+    def recipients(self) -> list[int]:
+        """Все, кто пользовался ботом и не забанен — адресаты рассылки."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT user_id FROM (SELECT user_id FROM users UNION SELECT user_id FROM usage)"
+                " WHERE user_id NOT IN (SELECT user_id FROM bans) ORDER BY user_id"
+            ).fetchall()
+        finally:
+            conn.close()
+        return [int(row["user_id"]) for row in rows]
+
     def search(self, query: str, limit: int = 15) -> list[tuple[int, str | None]]:
         """Ищет пользователя по id, нику или дате регистрации.
 

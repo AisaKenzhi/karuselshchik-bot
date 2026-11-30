@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .audit import AuditLog
+from .broadcast import Broadcast
 from .cards.render import render_deck as render_cards
 from .cards.themes import DEFAULT_THEME
 from .circle.render import build_video_note, probe
@@ -214,6 +215,7 @@ class App:
     transcriber: Transcriber | None = None
     audit: AuditLog | None = None
     errors: ErrorLog = field(default_factory=ErrorLog)
+    broadcast: Broadcast = field(default_factory=Broadcast)
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 
