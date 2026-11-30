@@ -109,6 +109,17 @@ class QuotaStore:
             conn.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
 
+    def activity(self, since: str) -> dict[int, set[str]]:
+        """Кто в какие дни пользовался ботом; since — первая нужная дата (iso)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT user_id, day FROM usage WHERE day >= ?", (since,)
+            ).fetchall()
+        activity: dict[int, set[str]] = {}
+        for row in rows:
+            activity.setdefault(int(row["user_id"]), set()).add(str(row["day"]))
+        return activity
+
     def plan_until(self, user_id: int) -> datetime | None:
         with self._connect() as conn:
             row = conn.execute(

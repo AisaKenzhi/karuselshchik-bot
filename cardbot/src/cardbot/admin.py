@@ -9,10 +9,12 @@ from __future__ import annotations
 import sys
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from .cards.themes import THEMES
+from .cohorts import HORIZONS
+from .cohorts import report as retention_report
 from .metrics import (
     CAROUSEL,
     CIRCLE,
@@ -126,7 +128,8 @@ def overview(app: App) -> Screen:
     ]
     rows = (
         (Button("👥 Пользователи", "adm:users:0"), Button("💰 Деньги", "adm:money")),
-        (Button("📈 Воронка", "adm:funnel"), Button("⚙️ Система", "adm:system")),
+        (Button("📈 Воронка", "adm:funnel"), Button("📉 Удержание", "adm:retention")),
+        (Button("⚙️ Система", "adm:system"),),
         (Button(REFRESH, "adm:overview"),),
     )
     return Screen("\n".join(lines), rows)
@@ -147,6 +150,21 @@ def funnel(app: App) -> Screen:
         lines.append(" Пока пусто — данных за неделю нет.")
     rows = (
         (Button(REFRESH, "adm:funnel"),),
+        (Button("🏠 Обзор", "adm:overview"),),
+    )
+    return Screen("\n".join(lines), rows)
+
+
+def retention(app: App, *, today: date | None = None) -> Screen:
+    """D1/D7/D30: из тех, кто был N дней назад, сколько заходил сегодня."""
+    moment = today or datetime.now(UTC).date()
+    since = (moment - timedelta(days=max(HORIZONS))).isoformat()
+    activity = app.quota.activity(since)
+    lines = ["📉 Удержание", f"Сегодня: {moment.isoformat()}", ""]
+    lines += retention_report(activity, day=moment)
+    lines += ["", "каждая строка: база = кто был N дней назад,", "вернулись = из них зашли сегодня"]
+    rows = (
+        (Button(REFRESH, "adm:retention"),),
         (Button("🏠 Обзор", "adm:overview"),),
     )
     return Screen("\n".join(lines), rows)

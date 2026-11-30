@@ -196,6 +196,18 @@ def history_keyboard(items) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def search_keyboard(items) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for number, item in enumerate(items, 1):
+        title = item.title[:24] + ("…" if len(item.title) > 24 else "")
+        builder.button(
+            text=f"📤 {number}. {title}", callback_data=f"hist:s:{item.id}"
+        )
+        builder.button(text="🗑", callback_data=f"deli:{item.id}")
+    builder.adjust(2)
+    return builder.as_markup()
+
+
 def _zip_item(item) -> Path | None:
     """Собирает ZIP из сохранённых png карусели; None — файлов уже нет."""
     if not item.dir:
@@ -381,6 +393,8 @@ def admin_screen(app: App, parts: list[str]) -> tuple[admin.Screen, str | None]:
         return admin.system(app), None
     if section == "funnel":
         return admin.funnel(app), None
+    if section == "retention":
+        return admin.retention(app), None
     if section == "users":
         return admin.users(app, int(parts[2]) if len(parts) > 2 else 0), None
     if section == "user":
@@ -835,6 +849,51 @@ async def on_history(message: Message, app: App) -> None:
         "Храню 20 штук, старые уходят сами.",
         reply_markup=history_keyboard(items),
     )
+
+
+@router.message(Command("find"))
+async def on_find(message: Message, app: App) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+    query = parts[1].strip() if len(parts) > 1 else ""
+    if not query:
+        await message.answer(
+            "Напиши слово после команды: /find кофе — найду карусели с ним в заголовке.",
+            reply_markup=menu_keyboard(app),
+        )
+        return
+    items = app.library.search(message.from_user.id, query, 10)
+    if not items:
+        await message.answer(f"По «{query}» ничего не нашёл. /history покажет всё.")
+        return
+    await message.answer(
+        f"Нашёл по «{query}»: 📤 — переслать, 🗑 — удалить.",
+        reply_markup=search_keyboard(items),
+    )
+
+
+@router.callback_query(F.data.startswith("deli:"))
+async def on_history_delete(callback: CallbackQuery, app: App) -> None:
+    tail = (callback.data or "").split(":", 1)[1]
+    if not tail.isdigit():
+        await callback.answer("Кнопка устарела.")
+        return
+    item_id = int(tail)
+    item = app.library.get(item_id, callback.from_user.id)
+    if item is None:
+        await callback.answer("Эта карусель уже удалена.", show_alert=True)
+        return
+    if item.dir:
+        folder = Path(item.dir)
+        shutil.rmtree(folder, ignore_errors=True)
+        (folder.parent / f"{folder.name}.zip").unlink(missing_ok=True)
+        (folder.parent / f"{folder.name}.pdf").unlink(missing_ok=True)
+    app.library.remove(item.id)
+    await callback.answer("Удалено")
+    if callback.message is not None:
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except TelegramBadRequest:
+            pass
 
 
 @router.callback_query(F.data.startswith("hist:"))

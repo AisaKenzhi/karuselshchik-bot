@@ -178,6 +178,26 @@ class Library:
             conn.execute("DELETE FROM items WHERE user_id = ?", (user_id,))
         return [str(row["dir"]) for row in rows]
 
+    def search(self, user_id: int, query: str, limit: int = 10) -> list[LibraryItem]:
+        """Ищет карусели пользователя по заголовку без учёта регистра.
+
+        Сравнение идёт в Python через casefold: SQLite LIKE не знает регистра
+        для кириллицы.
+        """
+        needle = query.strip().casefold()
+        if not needle:
+            return []
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM items WHERE user_id = ? ORDER BY id DESC", (user_id,)
+            ).fetchall()
+        found = [
+            item
+            for item in (self._row(row) for row in rows)
+            if needle in item.title.casefold()
+        ]
+        return found[: max(0, limit)]
+
     def recent(self, user_id: int, limit: int = 10) -> list[LibraryItem]:
         with self._connect() as conn:
             rows = conn.execute(
