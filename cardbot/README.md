@@ -217,6 +217,7 @@ src/cardbot/
   logging_setup.py    логи одной строкой: level=… logger=… msg=…
   cards/themes.py     восемь шаблонов: палитра, шрифты, CTA
   cards/text.py       перенос строк и автоподбор кегля
+  cards/emoji.py      цветные эмодзи Noto Color Emoji картинкой в строке
   cards/render.py     рендер PNG 1080×1350 на Pillow (без браузера)
   circle/transcribe.py  faster-whisper → слова с таймингами (ffmpeg даёт PCM)
   circle/subs.py      фразы по 1–3 слова и ASS с караоке-тегами

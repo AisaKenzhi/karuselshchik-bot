@@ -141,7 +141,7 @@ def test_title_is_the_strongest_line_not_the_first():
     assert any("два месяца подряд" in s.body for s in deck.slides)
 
 
-def test_emoji_are_removed_from_cards():
+def test_emoji_stay_on_cards():
     text = (
         "🔥 Карусель без эмодзи 🚀\n\n"
         "Первый слайд должен давать причину остаться 💡, иначе второй уже не увидят.\n"
@@ -152,7 +152,8 @@ def test_emoji_are_removed_from_cards():
     everything = " ".join(
         " ".join([s.title, s.body, *s.bullets]) for s in deck.slides
     )
-    assert "🔥" not in everything and "🚀" not in everything and "💡" not in everything
+    # R2.2: эмодзи больше не вырезаются — их рисует цветной шрифт Noto Color Emoji.
+    assert "🔥" in everything and "🚀" in everything and "💡" in everything
     assert "Карусель без эмодзи" in deck.title
 
 

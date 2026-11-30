@@ -5,6 +5,7 @@ from __future__ import annotations
 from PIL import ImageDraw, ImageFont
 
 from ..fonts import font as load_font
+from . import emoji as emoji_text
 
 # Служебные слова, которые нельзя оставлять в конце строки: предлог без слова
 # после себя читается как обрыв. Сравниваем без пунктуации и в нижнем регистре.
@@ -32,12 +33,17 @@ def _pop_preposition(line: str) -> tuple[str, str]:
     return " ".join(words), " ".join(carried)
 
 
+def _measure(text: str, fnt: ImageFont.FreeTypeFont) -> float:
+    """Ширина строки с эмодзи: они занимают квадрат кегля, а не глиф Inter."""
+    return emoji_text.width(text, fnt)
+
+
 def _split_long(
     word: str, fnt: ImageFont.FreeTypeFont, max_width: float
 ) -> tuple[str, str]:
     """Режет слово без дефиса, если оно шире колонки целиком."""
     cut = len(word)
-    while cut > 1 and fnt.getlength(word[:cut]) > max_width:
+    while cut > 1 and _measure(word[:cut], fnt) > max_width:
         cut -= 1
     return word[:cut], word[cut:]
 
@@ -55,7 +61,7 @@ def _fix_widow(
     while take < len(previous) - 1 and _bare(previous[-take - 1]) in SMALL_WORDS:
         take += 1
     moved = " ".join(previous[-take:] + [lines[-1]])
-    if fnt.getlength(moved) > max_width:
+    if _measure(moved, fnt) > max_width:
         return lines
     lines[-2] = " ".join(previous[:-take])
     lines[-1] = moved
@@ -70,13 +76,13 @@ def _wrap_paragraph(
     for word in words:
         candidate = f"{line} {word}".strip()
         if not line:
-            while fnt.getlength(word) > max_width:
+            while _measure(word, fnt) > max_width:
                 head, word = _split_long(word, fnt, max_width)
                 lines.append(head)
                 if not word:
                     break
             line = word
-        elif fnt.getlength(candidate) <= max_width:
+        elif _measure(candidate, fnt) <= max_width:
             line = candidate
         else:
             trimmed, carry = _pop_preposition(line)
@@ -138,7 +144,7 @@ def fit(
 
 def _ellipsize(line: str, fnt: ImageFont.FreeTypeFont, max_width: float) -> str:
     candidate = line.rstrip() + "…"
-    while candidate and fnt.getlength(candidate) > max_width:
+    while candidate and _measure(candidate, fnt) > max_width:
         candidate = candidate[:-2] + "…"
     return candidate
 
@@ -161,7 +167,9 @@ def draw_lines(
     step = line_height(fnt, line_factor)
     x, y = xy
     for index, line in enumerate(lines):
-        draw.text((x, y + index * step), line, font=fnt, fill=fill, anchor=anchor)
+        emoji_text.draw_text(
+            draw, (x, y + index * step), line, fnt, fill, anchor=anchor
+        )
     return int(y + len(lines) * step)
 
 

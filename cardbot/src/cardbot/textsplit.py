@@ -176,9 +176,8 @@ def _title_score(sentences: list[str], index: int) -> int:
 
 
 def _clean_emoji(text: str) -> str:
-    """Убирает эмодзи: цветных глифов в Inter нет, на карточке были бы пустые квадраты."""
-    cleaned = _EMOJI.sub("", text)
-    return _SPACES.sub(" ", cleaned).strip()
+    """Приводит текст к виду карточки, сохраняя эмодзи: их рисует цветной шрифт."""
+    return _SPACES.sub(" ", text).strip()
 
 
 def make_title(sentences: list[str], limit: int = 78) -> tuple[str, list[str]]:

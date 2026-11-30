@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1 \
     WHISPER_PRELOAD=1
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
