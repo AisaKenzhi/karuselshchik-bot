@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from .db import ClosingConnection
+from .db import open_db
 
 FREE = "free"
 PRO = "pro"
@@ -82,12 +82,7 @@ class QuotaStore:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(
-            self.path, timeout=10, isolation_level=None, factory=ClosingConnection
-        )
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        return conn
+        return open_db(self.path)
 
     def plan_counts(self) -> dict[str, int]:
         """Сколько пользователей на каждом тарифе (для /stats)."""

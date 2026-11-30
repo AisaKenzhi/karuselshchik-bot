@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .db import ClosingConnection
+from .db import open_db
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
@@ -64,9 +64,7 @@ class Referrals:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
-        conn.row_factory = sqlite3.Row
-        return conn
+        return open_db(self.path)
 
     def ensure_code(
         self, owner_id: int, days: int, *, now: datetime | None = None

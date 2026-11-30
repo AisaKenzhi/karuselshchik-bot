@@ -211,7 +211,7 @@ src/cardbot/
   admin.py            админ-панель: экраны, кнопки, действия
   backup.py           снимки sqlite через backup API, ротация 7 штук
   healthcheck.py      проверка базы для docker healthcheck
-  db.py               соединение sqlite, которое закрывается после `with`
+  db.py               open_db: WAL, busy_timeout, synchronous=NORMAL, соединение закрывается после `with`
   inline.py           инлайн-результаты
   fonts.py            шрифты Inter и Caveat из assets/fonts (OFL)
   logging_setup.py    логи одной строкой: level=… logger=… msg=…

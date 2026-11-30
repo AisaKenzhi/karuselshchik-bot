@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from .db import ClosingConnection
+from .db import open_db
 
 LANGUAGES: dict[str, str] = {
     "ru": "Русский",
@@ -374,9 +374,7 @@ class Languages:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
-        conn.row_factory = sqlite3.Row
-        return conn
+        return open_db(self.path)
 
     def get(self, user_id: int) -> str | None:
         with self._connect() as conn:

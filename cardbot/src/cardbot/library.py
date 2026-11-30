@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .db import ClosingConnection
+from .db import open_db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -66,9 +66,7 @@ class Library:
                 conn.execute(f"ALTER TABLE items ADD COLUMN {name} {ddl}")
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
-        conn.row_factory = sqlite3.Row
-        return conn
+        return open_db(self.path)
 
     def add(
         self,

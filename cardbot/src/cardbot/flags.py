@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from .db import ClosingConnection
+from .db import open_db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS flags (
@@ -64,12 +64,7 @@ class Flags:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(
-            self.path, timeout=10, isolation_level=None, factory=ClosingConnection
-        )
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        return conn
+        return open_db(self.path)
 
     def get(self, name: str) -> Flag:
         conn = self._connect()

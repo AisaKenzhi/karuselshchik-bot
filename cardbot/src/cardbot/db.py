@@ -9,6 +9,9 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
+
+BUSY_MS = 5000
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -17,3 +20,21 @@ class ClosingConnection(sqlite3.Connection):
             return super().__exit__(exc_type, exc, tb)
         finally:
             self.close()
+
+
+def open_db(path: Path | str, *, timeout: float = 10.0) -> sqlite3.Connection:
+    """Соединение с настройками под несколько писателей и частые чтения.
+
+    WAL — читатели не ждут писателя; busy_timeout вместо мгновенной ошибки
+    «database is locked» при короткой конкуренции; synchronous=NORMAL —
+    дешевле fsync и на WAL не теряет подтверждённые коммиты при падении
+    процесса (только при отключении питания).
+    """
+    conn = sqlite3.connect(
+        path, timeout=timeout, isolation_level=None, factory=ClosingConnection
+    )
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute(f"PRAGMA busy_timeout={BUSY_MS}")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    return conn
