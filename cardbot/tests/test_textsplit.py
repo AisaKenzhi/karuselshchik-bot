@@ -53,10 +53,16 @@ def test_all_source_sentences_survive_split(sample_text):
         assert head in rendered, head
 
 
-def test_short_text_is_rejected_not_padded():
+def test_short_text_becomes_single_card_not_rejected():
+    deck = build_deck("Короткая заметка. Всего два предложения.", min_chars=180)
+    assert len(deck.slides) == 1
+    assert deck.slides[0].kind == "point"
+
+
+def test_too_short_text_is_rejected():
     with pytest.raises(TextTooShort) as info:
-        build_deck("Короткая заметка. Всего два предложения.", min_chars=180)
-    assert info.value.length < 180
+        build_deck("Слишком коротко.", min_chars=180)
+    assert info.value.length < 40
 
 
 def test_text_without_sentence_breaks_is_rejected():

@@ -41,10 +41,10 @@ from .inline import build_inline_results, build_text_results
 from .limits import Overloaded
 from .metrics import CAROUSEL, CIRCLE, ERROR, QUOTA_REFUSED, format_stats
 from .payments import STARS, parse_payload, pro_payload
-from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, cleanup
+from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
 from .sources import SourceError, fetch_article, find_url, words_to_text
 from .subscription import is_subscribed
-from .textsplit import TextTooShort
+from .textsplit import MIN_SHORT_CHARS, TextTooShort
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -163,9 +163,16 @@ def _zip_item(item) -> Path | None:
     if not pngs:
         return None
     archive = folder.parent / f"{folder.name}.zip"
+    pdf = folder.parent / f"{folder.name}.pdf"
+    try:
+        carousel_pdf(tuple(pngs), pdf)
+    except (OSError, ValueError):
+        pdf = None
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as bundle:
         for png in pngs:
             bundle.write(png, arcname=png.name)
+        if pdf is not None and pdf.exists():
+            bundle.write(pdf, arcname=f"{folder.name}.pdf")
     return archive
 
 
@@ -395,7 +402,7 @@ async def on_help(message: Message, app: App) -> None:
     await message.answer(
         "Как пользоваться:\n"
         "1. «Карусель из текста» → пришли заметку, голосовое или ссылку на статью "
-        "(от 180 символов) → выбери шаблон.\n"
+        "(от 40 символов) → выбери шаблон.\n"
         "2. «Кружок с субтитрами» → пришли видео до 60 секунд → выбери рамку.\n"
         "3. В любом чате: @"
         f"{app.settings.bot_username} → свои карусели.\n\n"
@@ -552,7 +559,8 @@ async def on_carousel_menu(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(Flow.text)
     await callback.message.edit_text(
         "Пришли текст: заметку, пост, расшифровку голосового — или ссылку на статью.\n\n"
-        "От 180 символов. Я достану заголовок и разложу суть на 5–7 карточек."
+        "От 40 символов. Я достану заголовок и разложу суть на 5–7 карточек, "
+        "а из короткой заметки сделаю одну карточку-цитату."
     )
     await callback.answer()
 
@@ -629,10 +637,10 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
 async def _accept_source_text(
     message: Message, app: App, state: FSMContext, text: str, bot: Bot | None = None
 ) -> None:
-    if len(text) < app.settings.min_source_chars:
+    if len(text) < MIN_SHORT_CHARS:
         await message.answer(
-            f"Мало текста: {len(text)} из {app.settings.min_source_chars} символов. "
-            "Добавь пару предложений или пришли более длинную заметку."
+            f"Мало текста: {len(text)} символов. Пришли хотя бы {MIN_SHORT_CHARS} — "
+            "из такого получится одна карточка-цитата."
         )
         return
     if len(text) > MAX_SOURCE_CHARS:
@@ -784,6 +792,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
                 min_chars=app.settings.min_source_chars,
                 max_cards=app.settings.max_cards,
                 size=(app.settings.card_width, app.settings.card_height),
+                cache_dir=app.settings.data_dir / "cache",
             )
     except Overloaded:
         cleanup(out_dir)

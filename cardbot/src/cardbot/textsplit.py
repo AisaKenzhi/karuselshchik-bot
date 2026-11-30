@@ -246,10 +246,29 @@ def _as_bullets(sentences: list[str]) -> tuple[str, ...]:
     return tuple(bullets[:5])
 
 
-def build_deck(raw: str, min_chars: int = 180, max_cards: int = MAX_CARDS) -> Deck:
+MIN_SHORT_CHARS = 40
+
+
+def _single_card(text: str) -> Deck:
+    """Короткая заметка — одна карточка-цитата вместо отказа."""
+    sentences = split_sentences(text) or [text]
+    title = sentences[0].rstrip(_SENTENCE_TAIL).strip()
+    if len(title) > 80:
+        title = title[:77].rstrip() + "…"
+    return Deck((Slide("point", "", text.strip(), (), 1, 1),), title)
+
+
+def build_deck(
+    raw: str,
+    min_chars: int = 180,
+    max_cards: int = MAX_CARDS,
+    min_short_chars: int = MIN_SHORT_CHARS,
+) -> Deck:
     text = normalize(raw)
-    if len(text) < min_chars:
+    if len(text) < min_short_chars:
         raise TextTooShort(len(text), min_chars)
+    if len(text) < min_chars:
+        return _single_card(text)
 
     sentences = split_sentences(text)
     expanded: list[str] = []

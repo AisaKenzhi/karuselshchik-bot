@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -40,6 +42,23 @@ class CircleResult:
     transcript: str
 
 
+def _cache_key(
+    text: str,
+    theme: str,
+    handle: str,
+    size: tuple[int, int],
+    with_watermark: bool,
+    min_chars: int,
+    max_cards: int,
+    min_short_chars: int,
+) -> str:
+    payload = json.dumps(
+        [text, theme, handle, size, with_watermark, min_chars, max_cards, min_short_chars],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+
 def build_carousel(
     text: str,
     *,
@@ -49,23 +68,58 @@ def build_carousel(
     with_watermark: bool = True,
     min_chars: int = 180,
     max_cards: int = 7,
+    min_short_chars: int = 40,
     size: tuple[int, int] = (1080, 1350),
+    cache_dir: Path | None = None,
 ) -> CarouselResult:
-    deck = build_deck(text, min_chars=min_chars, max_cards=max_cards)
-    paths = render_cards(
-        deck,
-        out_dir,
-        theme=theme,
-        handle=handle,
-        size=size,
-        with_watermark=with_watermark,
+    deck = build_deck(
+        text, min_chars=min_chars, max_cards=max_cards, min_short_chars=min_short_chars
     )
     watermark = None
     if with_watermark:
         from .cards.render import watermark_label
 
         watermark = watermark_label(handle)
+
+    target = out_dir
+    marker: Path | None = None
+    if cache_dir is not None:
+        key = _cache_key(
+            text, theme, handle, size, with_watermark, min_chars, max_cards, min_short_chars
+        )
+        target = cache_dir / key
+        marker = target / ".ready"
+        if marker.exists():
+            cached = tuple(sorted(target.glob("*.png")))
+            if cached:
+                return CarouselResult(deck, cached, theme, watermark)
+
+    paths = render_cards(
+        deck,
+        target,
+        theme=theme,
+        handle=handle,
+        size=size,
+        with_watermark=with_watermark,
+    )
+    if marker is not None:
+        marker.write_text("1", encoding="utf-8")
     return CarouselResult(deck, tuple(paths), theme, watermark)
+
+
+def carousel_pdf(paths: tuple[Path, ...], out_path: Path) -> Path:
+    """Карусель → PDF: по странице на карточку, для LinkedIn и рассылок."""
+    from PIL import Image
+
+    images = []
+    for path in paths:
+        with Image.open(path) as image:
+            images.append(image.convert("RGB").copy())
+    if not images:
+        raise ValueError("нечего сохранять: нет карточек")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    images[0].save(out_path, "PDF", save_all=True, append_images=images[1:], resolution=150)
+    return out_path
 
 
 def build_circle(
