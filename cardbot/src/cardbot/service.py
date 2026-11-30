@@ -16,6 +16,7 @@ from .circle.render import build_video_note, probe
 from .circle.subs import Cue, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
+from .errorlog import ErrorLog
 from .i18n import Languages
 from .library import Library
 from .limits import Guard
@@ -212,6 +213,7 @@ class App:
     languages: Languages | None = None
     transcriber: Transcriber | None = None
     audit: AuditLog | None = None
+    errors: ErrorLog = field(default_factory=ErrorLog)
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 

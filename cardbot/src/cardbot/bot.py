@@ -490,6 +490,11 @@ def admin_screen(
         return admin.retention(app), None
     if section == "audit":
         return admin.audit(app), None
+    if section == "errors":
+        if len(parts) > 2 and parts[2] == "clear":
+            app.errors.clear()
+            return admin.errors(app), "Лента ошибок очищена"
+        return admin.errors(app), None
     if section == "users":
         return admin.users(app, int(parts[2]) if len(parts) > 2 else 0), None
     if section == "user":
@@ -1616,10 +1621,19 @@ async def fallback(message: Message, app: App) -> None:
     )
 
 
+def _update_kind(update) -> str:
+    """Только вид апдейта — ни текстов, ни id людей в ленте быть не должно."""
+    for name in ("message", "edited_message", "callback_query", "inline_query", "channel_post"):
+        if getattr(update, name, None) is not None:
+            return name
+    return "update"
+
+
 async def on_bot_error(event: ErrorEvent, app: App) -> bool:
     """Одна точка логирования ошибок: пишем, считаем, не молчим в чате."""
     log.exception("handler failed: %s", event.exception, exc_info=event.exception)
     app.metrics.bump(ERROR)
+    app.errors.record(event.exception, where=_update_kind(event.update))
     message = getattr(event.update, "message", None)
     if message is not None:
         try:

@@ -129,8 +129,25 @@ def overview(app: App) -> Screen:
     rows = (
         (Button("👥 Пользователи", "adm:users:0"), Button("💰 Деньги", "adm:money")),
         (Button("📈 Воронка", "adm:funnel"), Button("📉 Удержание", "adm:retention")),
-        (Button("📜 Журнал действий", "adm:audit"), Button("⚙️ Система", "adm:system")),
-        (Button(REFRESH, "adm:overview"),),
+        (Button("📜 Журнал действий", "adm:audit"), Button("🐞 Ошибки", "adm:errors")),
+        (Button("⚙️ Система", "adm:system"), Button(REFRESH, "adm:overview")),
+    )
+    return Screen("\n".join(lines), rows)
+
+
+def errors(app: App) -> Screen:
+    """Последние ошибки: тип, где случилось и кадры стека — без текстов людей."""
+    log = getattr(app, "errors", None)
+    entries = log.recent(20) if log is not None else []
+    lines = ["🐞 Последние ошибки"]
+    if not entries:
+        lines.append("Пусто — с последнего перезапуска ошибок не было.")
+    for entry in entries:
+        lines += ["", f"{entry.line()}"]
+        lines += [f"  {frame}" for frame in entry.frames[:4]]
+    rows = (
+        (Button(REFRESH, "adm:errors"), Button("🧹 Очистить", "adm:errors:clear")),
+        (Button("🏠 Обзор", "adm:overview"),),
     )
     return Screen("\n".join(lines), rows)
 
