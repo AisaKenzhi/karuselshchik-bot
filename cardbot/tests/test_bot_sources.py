@@ -63,7 +63,12 @@ class FakeBot:
 @pytest.fixture
 def app(tmp_path) -> App:
     return App.from_settings(
-        Settings(data_dir=tmp_path / "d", bot_username="carouselbot", min_source_chars=180)
+        Settings(
+            data_dir=tmp_path / "d",
+            bot_username="carouselbot",
+            min_source_chars=180,
+            required_channel="",
+        )
     )
 
 
@@ -101,7 +106,7 @@ def test_link_is_loaded_before_showing_themes(app, monkeypatch):
 
     import asyncio
 
-    asyncio.run(on_source_text(FakeMessage("https://example.com/post"), app, state))
+    asyncio.run(on_source_text(FakeMessage("https://example.com/post"), app, state, FakeBot()))
 
     assert state.state == Flow.theme.state
     assert state.data["text"] == LONG_TEXT * 2
@@ -118,7 +123,7 @@ def test_broken_link_explains_instead_of_silence(app, monkeypatch):
     message, state = FakeMessage("https://example.com/missing"), FakeState()
     import asyncio
 
-    asyncio.run(on_source_text(message, app, state))
+    asyncio.run(on_source_text(message, app, state, FakeBot()))
 
     assert state.state is None
     assert "Ссылку не получилось прочитать" in message.sent[-1]

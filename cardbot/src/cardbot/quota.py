@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .db import ClosingConnection
+
 FREE = "free"
 PRO = "pro"
 PLANS = (FREE, PRO)
+_USER_IDS = "SELECT user_id FROM users UNION SELECT user_id FROM usage"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -56,7 +59,9 @@ class QuotaStore:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        conn = sqlite3.connect(
+            self.path, timeout=10, isolation_level=None, factory=ClosingConnection
+        )
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
@@ -133,6 +138,55 @@ class QuotaStore:
 
     def limit_for(self, plan: str) -> int:
         return self.pro_limit if plan == PRO else self.free_limit
+
+    def users_total(self) -> int:
+        conn = self._connect()
+        try:
+            row = conn.execute(f"SELECT COUNT(*) AS n FROM ({_USER_IDS})").fetchone()
+        finally:
+            conn.close()
+        return int(row["n"])
+
+    def users_page(self, offset: int = 0, limit: int = 10) -> list[tuple[int, str]]:
+        """Страница пользователей для админ-панели: (user_id, тариф).
+
+        Список объединяет users и usage: человек, который просто пользовался
+        ботом, тоже должен быть виден админу.
+        """
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT ids.user_id AS user_id, COALESCE(u.plan, ?) AS plan "
+                f"FROM ({_USER_IDS}) AS ids LEFT JOIN users AS u ON u.user_id = ids.user_id "
+                "ORDER BY ids.user_id LIMIT ? OFFSET ?",
+                (FREE, limit, max(0, offset)),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [(int(row["user_id"]), str(row["plan"])) for row in rows]
+
+    def usage_totals(self, now: datetime | None = None) -> tuple[int, int]:
+        """Действий за сегодня и сколько пользователей ими пользовались."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(used), 0) AS actions, COUNT(*) AS active "
+                "FROM usage WHERE day = ? AND used > 0",
+                (utc_day(now),),
+            ).fetchone()
+        finally:
+            conn.close()
+        return int(row["actions"]), int(row["active"])
+
+    def reset_today(self, user_id: int, now: datetime | None = None) -> None:
+        """Обнуляет сегодняшний счётчик действий пользователя."""
+        conn = self._connect()
+        try:
+            conn.execute(
+                "DELETE FROM usage WHERE user_id = ? AND day = ?", (user_id, utc_day(now))
+            )
+        finally:
+            conn.close()
 
     def used_today(self, user_id: int, now: datetime | None = None) -> int:
         day = utc_day(now)

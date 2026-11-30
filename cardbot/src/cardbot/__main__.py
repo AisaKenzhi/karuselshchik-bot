@@ -71,11 +71,22 @@ async def run() -> None:
         backups = asyncio.create_task(
             run_backups(settings.db_path, settings.data_dir / "backups", keep=7)
         )
+        warm = asyncio.create_task(warm_transcriber(app)) if settings.whisper_preload else None
         await dispatcher.start_polling(bot, app=app)
     finally:
         reminders.cancel()
         backups.cancel()
+        if warm is not None:
+            warm.cancel()
         await bot.session.close()
+
+
+async def warm_transcriber(app: App) -> None:
+    """Грузит модель whisper в фоне, чтобы первый кружок не ждал скачивания."""
+    transcriber = app.make_transcriber()
+    warm = getattr(transcriber, "warm", None)
+    if warm is not None:
+        await asyncio.to_thread(warm)
 
 
 def main() -> None:

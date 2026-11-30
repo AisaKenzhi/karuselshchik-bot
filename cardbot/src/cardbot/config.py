@@ -5,6 +5,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def _bool_env(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in {"1", "true", "yes", "on"}
+
+
 def _int_env(name: str, default: int) -> int:
     raw = os.getenv(name, "").strip()
     if not raw:
@@ -28,7 +35,9 @@ class Settings:
     referral_days: int = 7
     reminder_hours: int = 24
     admin_ids: str = ""
+    required_channel: str = "kenzhiraw"
     whisper_model: str = "small"
+    whisper_preload: bool = False
     public_base_url: str = ""
     card_width: int = 1080
     card_height: int = 1350
@@ -77,7 +86,9 @@ class Settings:
             referral_days=_int_env("REFERRAL_DAYS", 7),
             reminder_hours=_int_env("REMINDER_HOURS", 24),
             admin_ids=os.getenv("ADMIN_IDS", "").strip(),
+            required_channel=os.getenv("REQUIRED_CHANNEL", "kenzhiraw").strip().lstrip("@"),
             whisper_model=os.getenv("WHISPER_MODEL", "small").strip() or "small",
+            whisper_preload=_bool_env("WHISPER_PRELOAD"),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
             min_source_chars=_int_env("MIN_SOURCE_CHARS", 180),
             max_cards=_int_env("MAX_CARDS", 7),

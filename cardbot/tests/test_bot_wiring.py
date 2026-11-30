@@ -4,6 +4,7 @@ import pytest
 
 from cardbot.bot import (
     Flow,
+    admin_screen,
     after_carousel_keyboard,
     frames_keyboard,
     menu_keyboard,
@@ -33,6 +34,15 @@ def test_menu_has_four_entries(app):
         "menu:pro",
         "menu:ref",
     ]
+
+
+def test_menu_shows_admin_panel_only_to_admins(tmp_path):
+    admin_app = App.from_settings(
+        Settings(data_dir=tmp_path / "a", bot_username="carouselbot", admin_ids="42")
+    )
+    assert _callbacks(menu_keyboard(admin_app, 42))[-1] == "adm:overview"
+    assert "adm:overview" not in _callbacks(menu_keyboard(admin_app, 7))
+    assert "adm:overview" not in _callbacks(menu_keyboard(admin_app))
 
 
 def test_theme_keyboard_covers_all_templates():
@@ -83,6 +93,38 @@ def test_settings_rejects_bad_limit(monkeypatch):
     monkeypatch.setenv("FREE_DAILY_LIMIT", "пять")
     with pytest.raises(ValueError):
         Settings.from_env()
+
+
+def test_admin_screen_grants_pro_resets_day_and_erases_user(tmp_path):
+    admin_app = App.from_settings(
+        Settings(data_dir=tmp_path / "b", bot_username="carouselbot", admin_ids="42")
+    )
+    for _ in range(2):
+        admin_app.quota.consume(5)
+    assert admin_app.quota.used_today(5) == 2
+
+    screen, note = admin_screen(admin_app, ["adm", "do", "pro", "5"])
+    assert note.startswith("PRO до ")
+    assert admin_app.quota.plan(5) == "pro"
+    assert "💎 PRO" in screen.text
+
+    _, note = admin_screen(admin_app, ["adm", "do", "reset", "5"])
+    assert note == "Счётчик дня сброшен"
+    assert admin_app.quota.used_today(5) == 0
+
+    _, note = admin_screen(admin_app, ["adm", "do", "forget", "5"])
+    assert note == "Данные 5 стёрты"
+    assert admin_app.quota.users_total() == 0
+
+
+def test_admin_screen_rejects_unknown_action(tmp_path):
+    admin_app = App.from_settings(
+        Settings(data_dir=tmp_path / "c", bot_username="carouselbot", admin_ids="42")
+    )
+    with pytest.raises(ValueError):
+        admin_screen(admin_app, ["adm", "do", "drop", "5"])
+    with pytest.raises(ValueError):
+        admin_screen(admin_app, ["adm", "nope"])
 
 
 def test_quota_text_for_free_and_pro():

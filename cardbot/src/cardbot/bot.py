@@ -13,6 +13,7 @@ from pathlib import Path
 
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatAction
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -30,6 +31,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from . import admin
 from .cards.themes import THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
@@ -39,6 +41,7 @@ from .metrics import CAROUSEL, CIRCLE, ERROR, QUOTA_REFUSED, format_stats
 from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, cleanup
 from .sources import SourceError, fetch_article, find_url, words_to_text
+from .subscription import is_subscribed
 from .textsplit import TextTooShort
 
 router = Router()
@@ -53,12 +56,14 @@ class Flow(StatesGroup):
     video = State()
 
 
-def menu_keyboard(app: App) -> InlineKeyboardMarkup:
+def menu_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="📸 Карусель из текста", callback_data="menu:carousel")
     builder.button(text="🎬 Кружок с субтитрами", callback_data="menu:circle")
     builder.button(text="💎 PRO", callback_data="menu:pro")
     builder.button(text="🎁 Пригласить друга", callback_data="menu:ref")
+    if user_id is not None and admin.is_admin(app, user_id):
+        builder.button(text="🛠 Админ-панель", callback_data="adm:overview")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -68,7 +73,10 @@ def themes_keyboard() -> InlineKeyboardMarkup:
     for key, theme in THEMES.items():
         builder.button(text=theme.label, callback_data=f"theme:{key}")
     builder.button(text="✖️ Отмена", callback_data="menu:cancel")
-    builder.adjust(3, 1)
+    rows = [3] * (len(THEMES) // 3)
+    if len(THEMES) % 3:
+        rows.append(len(THEMES) % 3)
+    builder.adjust(*rows, 1)
     return builder.as_markup()
 
 
@@ -170,6 +178,48 @@ async def _refuse_quota(message: Message, quota, app: App) -> None:
     )
 
 
+def _subscription_line(app: App) -> str:
+    channel = app.settings.required_channel
+    if not channel:
+        return "Подписки на каналы не прошу — просто пользуйся."
+    return f"Бесплатно — по подписке на канал https://t.me/{channel}."
+
+
+async def _require_subscription(message: Message, app: App, bot: Bot) -> bool:
+    """True — можно генерировать; False — уже объяснил, куда подписаться."""
+    channel = app.settings.required_channel
+    user_id = message.from_user.id
+    if not channel or app.quota.plan(user_id) == "pro":
+        return True
+    if await is_subscribed(bot, channel, user_id) is not False:
+        return True
+    builder = InlineKeyboardBuilder()
+    builder.row(InlineKeyboardButton(text="📣 Подписаться", url=f"https://t.me/{channel}"))
+    builder.row(InlineKeyboardButton(text="✅ Я подписался", callback_data="sub:check"))
+    await message.answer(
+        f"Бесплатно бот работает по подписке на канал https://t.me/{channel}.\n"
+        "Подпишись и пришли материал снова.\n\n"
+        "PRO подписку не требует.",
+        reply_markup=builder.as_markup(),
+    )
+    return False
+
+
+@router.callback_query(F.data == "sub:check")
+async def on_sub_check(callback: CallbackQuery, app: App, bot: Bot) -> None:
+    channel = app.settings.required_channel
+    if channel and await is_subscribed(bot, channel, callback.from_user.id) is False:
+        await callback.answer(
+            "Подписки пока не видно — проверь канал и нажми ещё раз.", show_alert=True
+        )
+        return
+    await callback.answer("Подписка видна")
+    await callback.message.answer(
+        "Подписка видна. Пришли материал — соберу карусель или кружок.",
+        reply_markup=menu_keyboard(app),
+    )
+
+
 @router.message(CommandStart())
 async def on_start(message: Message, app: App, state: FSMContext) -> None:
     await state.clear()
@@ -199,14 +249,20 @@ async def on_start(message: Message, app: App, state: FSMContext) -> None:
         )
         return
     quota = app.quota.peek(message.from_user.id)
+    admin_line = (
+        "\n\n🛠 Ты админ: /admin — панель с цифрами и данными."
+        if admin.is_admin(app, message.from_user.id)
+        else ""
+    )
     await message.answer(
         "Привет. Я делаю две вещи за 10 секунд:\n\n"
         "📸 Карусель — пришли заметку, получишь 5–7 карточек 1080×1350 "
-        "в одном из трёх шаблонов.\n"
+        f"в одном из {len(THEMES)} шаблонов.\n"
         "🎬 Кружок — пришли видео, получишь кружок с крупными субтитрами и рамкой.\n\n"
         f"{_quota_line(quota)}\n"
-        "Подписки на каналы не прошу — просто пользуйся.",
-        reply_markup=menu_keyboard(app),
+        f"{_subscription_line(app)}"
+        f"{admin_line}",
+        reply_markup=menu_keyboard(app, message.from_user.id),
     )
 
 
@@ -225,6 +281,69 @@ async def on_stats(message: Message, app: App) -> None:
             free=plans.get("free", 0),
         )
     )
+
+
+def admin_keyboard(screen: admin.Screen) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=button.text, callback_data=button.data) for button in row]
+            for row in screen.rows
+        ]
+    )
+
+
+def admin_screen(app: App, parts: list[str]) -> tuple[admin.Screen, str | None]:
+    """Собирает экран панели по callback-данным вида adm:<раздел>[:...]."""
+    section = parts[1] if len(parts) > 1 else "overview"
+    if section == "overview":
+        return admin.overview(app), None
+    if section == "money":
+        return admin.money(app), None
+    if section == "system":
+        return admin.system(app), None
+    if section == "users":
+        return admin.users(app, int(parts[2]) if len(parts) > 2 else 0), None
+    if section == "user":
+        return admin.user_card(app, int(parts[2])), None
+    if section == "do" and len(parts) > 3:
+        action, user_id = parts[2], int(parts[3])
+        if action == "pro":
+            until = admin.grant_pro(app, user_id)
+            return admin.user_card(app, user_id), f"PRO до {until:%d.%m.%Y}"
+        if action == "reset":
+            admin.clear_day(app, user_id)
+            return admin.user_card(app, user_id), "Счётчик дня сброшен"
+        if action == "forget":
+            app.forget_user(user_id)
+            return admin.users(app, 0), f"Данные {user_id} стёрты"
+    raise ValueError(f"неизвестный экран панели: {':'.join(parts)}")
+
+
+@router.message(Command("admin"))
+async def on_admin(message: Message, app: App) -> None:
+    if not admin.is_admin(app, message.from_user.id):
+        await message.answer("Это команда админа бота.")
+        return
+    screen = admin.overview(app)
+    await message.answer(screen.text, reply_markup=admin_keyboard(screen))
+
+
+@router.callback_query(F.data.startswith("adm:"))
+async def on_admin_callback(callback: CallbackQuery, app: App) -> None:
+    if not admin.is_admin(app, callback.from_user.id):
+        await callback.answer("Это команда админа бота.", show_alert=True)
+        return
+    try:
+        screen, note = admin_screen(app, (callback.data or "").split(":"))
+    except (ValueError, IndexError, TypeError):
+        await callback.answer("Не понял действие, открой /admin заново", show_alert=True)
+        return
+    await callback.answer(note or "")
+    if callback.message is not None:
+        try:
+            await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
+        except TelegramBadRequest:
+            log.info("admin screen unchanged: %s", callback.data)
 
 
 @router.message(Command("forget"))
@@ -463,7 +582,7 @@ async def on_ref_menu(callback: CallbackQuery, app: App) -> None:
 
 
 @router.message(Flow.text, F.text | F.caption)
-async def on_source_text(message: Message, app: App, state: FSMContext) -> None:
+async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
     raw = (message.text or message.caption or "").strip()
     url = find_url(raw)
     text = raw
@@ -481,11 +600,11 @@ async def on_source_text(message: Message, app: App, state: FSMContext) -> None:
         await status.edit_text(
             f"Статья прочитана: {len(text)} символов. Дальше — как с обычным текстом."
         )
-    await _accept_source_text(message, app, state, text)
+    await _accept_source_text(message, app, state, text, bot)
 
 
 async def _accept_source_text(
-    message: Message, app: App, state: FSMContext, text: str
+    message: Message, app: App, state: FSMContext, text: str, bot: Bot | None = None
 ) -> None:
     if len(text) < app.settings.min_source_chars:
         await message.answer(
@@ -498,6 +617,8 @@ async def _accept_source_text(
             f"Слишком много: {len(text)} символов. Пришли до {MAX_SOURCE_CHARS} — "
             "остальное уйдёт в следующую карусель."
         )
+        return
+    if bot is not None and not await _require_subscription(message, app, bot):
         return
     quota = app.quota.peek(message.from_user.id)
     if not quota.allowed:
@@ -526,6 +647,8 @@ async def on_source_voice(
             "в одну карусель."
         )
         return
+    if not await _require_subscription(message, app, bot):
+        return
     quota = app.quota.peek(message.from_user.id)
     if not quota.allowed:
         await _refuse_quota(message, quota, app)
@@ -551,7 +674,7 @@ async def on_source_voice(
     text = words_to_text(words)
     if text:
         await status.edit_text(f"Расслышал: {len(text)} символов.")
-        await _accept_source_text(message, app, state, text)
+        await _accept_source_text(message, app, state, text, bot)
     else:
         await status.edit_text(
             "Речь не расслышал. Пришли голосовое ближе к микрофону "
@@ -668,6 +791,8 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
             f"Слишком длинное видео: {media.duration} с. Нужно до "
             f"{int(app.settings.max_circle_seconds)} секунд."
         )
+        return
+    if not await _require_subscription(message, app, bot):
         return
     quota = app.quota.peek(message.from_user.id)
     if not quota.allowed:

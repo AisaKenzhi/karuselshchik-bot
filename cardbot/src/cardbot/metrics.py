@@ -9,6 +9,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from .db import ClosingConnection
+
 CAROUSEL = "carousel"
 CIRCLE = "circle"
 QUOTA_REFUSED = "quota_refused"
@@ -31,7 +33,7 @@ class Metrics:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
         conn.row_factory = sqlite3.Row
         return conn
 

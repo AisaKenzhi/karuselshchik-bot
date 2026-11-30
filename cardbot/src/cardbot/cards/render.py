@@ -77,6 +77,18 @@ class CardRenderer:
         layer.putalpha(_radial_mask(radius, alpha))
         image.alpha_composite(layer, (center[0] - radius, center[1] - radius))
 
+    def _mix(self, color: tuple[int, int, int], alpha: int) -> tuple[int, int, int, int]:
+        """Цвет color поверх фона с прозрачностью alpha (0–255).
+
+        ImageDraw не смешивает альфу, поэтому полупрозрачные линии и рамки
+        считаем вручную — иначе они ложатся на карточку сплошным цветом.
+        """
+        k = max(0, min(255, alpha)) / 255
+        mixed = tuple(
+            round(bg + (c - bg) * k) for bg, c in zip(self.theme.bg, color, strict=True)
+        )
+        return (*mixed, 255)
+
     def _decor(self, image: Image.Image, draw: ImageDraw.ImageDraw, kind: str) -> None:
         style = self.theme.style
         fr, fg_, fb = self.theme.fg
@@ -99,6 +111,47 @@ class CardRenderer:
                 self._glow(image, (80, self.height - 80), 380, 26)
             else:
                 self._glow(image, (self.width - 30, 80), 360, 26)
+        elif style == "grid":
+            line = self._mix(self.theme.accent, 26)
+            step = 90
+            for x in range(0, self.width, step):
+                draw.line([(x, 0), (x, self.height)], fill=line, width=1)
+            for y in range(0, self.height, step):
+                draw.line([(0, y), (self.width, y)], fill=line, width=1)
+            draw.rectangle(
+                [40, 40, self.width - 41, self.height - 41],
+                outline=self._mix(self.theme.accent, 90),
+                width=2,
+            )
+        elif style == "blocks":
+            draw.rectangle(
+                [34, 34, self.width - 35, self.height - 35],
+                outline=(*self.theme.fg, 255),
+                width=10,
+            )
+            draw.rectangle(
+                [self.width - 196, 34, self.width - 35, 196], fill=(*self.theme.fg, 255)
+            )
+            draw.rectangle(
+                [self.width - 186, 44, self.width - 45, 186], fill=(*self.theme.bg, 255)
+            )
+            draw.rectangle(
+                [self.width - 156, 74, self.width - 75, 155], fill=(*self.theme.accent, 255)
+            )
+            draw.rectangle(
+                [34, self.height - 196, 196, self.height - 35], fill=(*self.theme.fg, 255)
+            )
+        elif style == "soft":
+            if kind == "cover":
+                self._glow(image, (self.width - 70, 140), 430, 52)
+                self._glow(image, (70, self.height - 90), 360, 30)
+            else:
+                self._glow(image, (self.width - 40, 90), 330, 32)
+            draw.rectangle(
+                [40, 40, self.width - 41, self.height - 41],
+                outline=self._mix(self.theme.fg, 30),
+                width=2,
+            )
 
     def _footer(self, draw: ImageDraw.ImageDraw, slide: Slide) -> None:
         total = max(slide.total, 1)

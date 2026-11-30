@@ -132,7 +132,9 @@ class App:
 
     def make_transcriber(self) -> Transcriber:
         if self.transcriber is None:
-            self.transcriber = get_transcriber(self.settings.whisper_model)
+            self.transcriber = get_transcriber(
+                self.settings.whisper_model, self.settings.data_dir / "models"
+            )
         return self.transcriber
 
     def work_dir(self, user_id: int, suffix: str) -> Path:

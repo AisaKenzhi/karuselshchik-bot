@@ -70,3 +70,46 @@ def test_cues_from_transcript_fit_three_words():
     cues = make_cues(words)
     assert all(len(cue.words) <= 3 for cue in cues)
     assert cues[0].start <= 0.25
+
+
+def test_whisper_download_failure_is_a_readable_error(monkeypatch):
+    import sys
+    import types
+
+    fake = types.ModuleType("faster_whisper")
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("CAS Client Error: file reconstruction failed")
+
+    fake.WhisperModel = _boom
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake)
+
+    transcriber = FasterWhisperTranscriber("small", attempts=1)
+    assert transcriber.warm() is False
+    with pytest.raises(TranscriberUnavailable) as err:
+        transcriber._load()
+    message = str(err.value)
+    assert "small" in message
+    assert "huggingface.co" in message
+    assert "CAS Client Error" in message
+
+
+def test_whisper_retries_before_giving_up(monkeypatch):
+    import sys
+    import types
+
+    calls = []
+
+    def _flaky(*args, **kwargs):
+        calls.append(1)
+        raise RuntimeError("timeout")
+
+    fake = types.ModuleType("faster_whisper")
+    fake.WhisperModel = _flaky
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake)
+    monkeypatch.setattr("cardbot.circle.transcribe.time.sleep", lambda _s: None)
+
+    transcriber = FasterWhisperTranscriber("small", attempts=3)
+    with pytest.raises(TranscriberUnavailable):
+        transcriber._load()
+    assert len(calls) == 3

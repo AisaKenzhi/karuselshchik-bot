@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .db import ClosingConnection
+
 STARS = "XTR"
 
 SCHEMA = """
@@ -64,7 +66,7 @@ class Payments:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -118,3 +120,28 @@ class Payments:
             days=int(row["days"]),
             created_at=str(row["created_at"]),
         )
+
+    def paying_users(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(DISTINCT user_id) AS n FROM payments"
+            ).fetchone()
+        return int(row["n"])
+
+    def recent(self, limit: int = 5) -> list[Receipt]:
+        """Последние чеки, новые сверху — для админ-панели."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM payments ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (max(0, limit),),
+            ).fetchall()
+        return [
+            Receipt(
+                charge_id=str(row["charge_id"]),
+                user_id=int(row["user_id"]),
+                stars=int(row["stars"]),
+                days=int(row["days"]),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]

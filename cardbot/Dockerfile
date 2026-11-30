@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    DATA_DIR=/app/data
+    DATA_DIR=/app/data \
+    WHISPER_PRELOAD=1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \

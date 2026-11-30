@@ -37,6 +37,19 @@ def test_rendering_is_deterministic(deck, tmp_path):
     assert digests_first == digests_second
 
 
+def test_each_theme_paints_its_own_background(tmp_path):
+    theme = get_theme("brutal")
+    deck = build_deck(
+        "Тариф для жёлтой карусели\n\n"
+        + "Брутальная тема держит фон жёлтым, а текст чёрным, поэтому её узнают с первого кадра. "
+        + "Акцент оставляем для номера и последней кнопки. " * 4
+    )
+    paths = render_deck(deck, tmp_path, theme="brutal")
+    with Image.open(paths[0]) as image:
+        corner = image.convert("RGB").getpixel((8, 8))
+    assert corner == theme.bg
+
+
 def test_watermark_only_on_last_card(deck, tmp_path):
     paths = render_deck(deck, tmp_path, theme="minimal", handle="@carouselbot")
     with_watermark = render_deck(

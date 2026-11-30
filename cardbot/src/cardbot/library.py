@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .db import ClosingConnection
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,7 +66,7 @@ class Library:
                 conn.execute(f"ALTER TABLE items ADD COLUMN {name} {ddl}")
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -120,6 +122,22 @@ class Library:
     def mark_reminded(self, item_id: int) -> None:
         with self._connect() as conn:
             conn.execute("UPDATE items SET reminded = 1 WHERE id = ?", (item_id,))
+
+    def totals(self) -> tuple[int, int]:
+        """Сколько каруселей в библиотеке и у скольких пользователей."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS items, COUNT(DISTINCT user_id) AS users FROM items"
+            ).fetchone()
+        return int(row["items"]), int(row["users"])
+
+    def recent_all(self, limit: int = 10) -> list[LibraryItem]:
+        """Последние карусели всех пользователей — для админ-панели."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM items ORDER BY id DESC LIMIT ?", (max(0, limit),)
+            ).fetchall()
+        return [self._row(row) for row in rows]
 
     def older_than(self, user_id: int, keep: int = 20) -> list[LibraryItem]:
         """Всё, что старше keep последних каруселей пользователя."""

@@ -5,9 +5,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from cardbot import admin
 from cardbot.backup import backup_database, prune_backups
+from cardbot.cards.themes import THEMES
 from cardbot.healthcheck import check
 from cardbot.metrics import CAROUSEL, Metrics, format_stats
+from cardbot.quota import PRO
 from cardbot.service import App
 
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
@@ -110,3 +113,130 @@ def test_forget_keeps_other_users_files(tmp_path):
 
     assert not mine.exists()
     assert theirs.exists()
+
+
+def _admin_app(tmp_path) -> App:
+    from cardbot.config import Settings
+
+    return App.from_settings(
+        Settings(bot_token="x", data_dir=tmp_path, admin_ids="42")
+    )
+
+
+def test_admin_overview_reports_users_actions_and_money(tmp_path):
+    app = _admin_app(tmp_path)
+    assert admin.is_admin(app, 42) is True
+    assert admin.is_admin(app, 7) is False
+
+    app.quota.consume(1)
+    app.quota.consume(2)
+    app.quota.extend_pro(2, 30)
+    app.payments.record("ch-1", 2, 100, 30)
+
+    screen = admin.overview(app)
+    assert "Пользователей: 2" in screen.text
+    assert "PRO 1" in screen.text
+    assert "действий 2" in screen.text
+    assert "Оплаты: 1 на 100 ⭐" in screen.text
+    assert any(button.data == "adm:users:0" for row in screen.rows for button in row)
+
+
+def test_admin_users_page_paginates_without_repeats(tmp_path):
+    app = _admin_app(tmp_path)
+    for user_id in range(1, 11):
+        app.quota.consume(user_id)
+
+    first, second = admin.users(app, 0), admin.users(app, 1)
+    assert "стр. 1 из 2" in first.text
+    assert "стр. 2 из 2" in second.text
+
+    def shown(screen):
+        return {
+            button.data
+            for row in screen.rows
+            for button in row
+            if button.data.startswith("adm:user:")
+        }
+
+    assert len(shown(first)) == admin.USERS_PER_PAGE
+    assert shown(first).isdisjoint(shown(second))
+    assert "adm:users:1" in {button.data for row in first.rows for button in row}
+
+
+def test_admin_actions_grant_pro_and_reset_day(tmp_path):
+    app = _admin_app(tmp_path)
+    for _ in range(3):
+        app.quota.consume(5)
+    assert "3 из 5" in admin.user_card(app, 5).text
+
+    until = admin.grant_pro(app, 5, days=10)
+    assert until > datetime.now(UTC)
+    assert app.quota.plan(5) == PRO
+    assert "💎 PRO" in admin.user_card(app, 5).text
+
+    admin.clear_day(app, 5)
+    assert app.quota.used_today(5) == 0
+
+
+def test_admin_system_lists_configuration_and_themes(tmp_path):
+    app = _admin_app(tmp_path)
+    text = admin.system(app).text
+    assert "Python" in text
+    assert "лимит бесплатно: 5/день" in text
+    assert all(theme.name in text for theme in THEMES.values())
+
+
+def test_admin_money_lists_recent_payments(tmp_path):
+    app = _admin_app(tmp_path)
+    app.payments.record("ch-9", 3, 100, 30)
+    text = admin.money(app).text
+    assert "Оплат: 1 · звёзд: 100 ⭐" in text
+    assert "100 ⭐ / 30 дн." in text
+
+
+def test_store_connection_is_closed_after_with(tmp_path):
+    import sqlite3
+
+    app = _app(tmp_path)
+    conn = app.payments._connect()
+    with conn:
+        conn.execute("SELECT 1").fetchone()
+    with pytest.raises(sqlite3.ProgrammingError):
+        conn.execute("SELECT 1")
+
+
+def test_regular_use_leaves_no_open_connections(tmp_path, monkeypatch):
+    from cardbot import db
+
+    opened: list = []
+    closed: list = []
+    original_init = db.ClosingConnection.__init__
+    original_close = db.ClosingConnection.close
+
+    def spy_init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        opened.append(self)
+
+    def spy_close(self):
+        closed.append(self)
+        original_close(self)
+
+    monkeypatch.setattr(db.ClosingConnection, "__init__", spy_init)
+    monkeypatch.setattr(db.ClosingConnection, "close", spy_close)
+
+    app = _app(tmp_path)
+    app.quota.consume(1)
+    app.payments.record("ch-open", 1, 100, 30)
+    app.referrals.ensure_code(1, 7)
+    app.referrals.stats()
+    app.metrics.bump(CAROUSEL)
+    app.library.totals()
+
+    assert opened
+    assert set(map(id, opened)) == set(map(id, closed))
+
+
+def test_admin_system_reports_whisper_model_state(tmp_path):
+    app = _admin_app(tmp_path)
+    assert "Модель whisper" in admin.system(app).text
+    assert "не скачана" in admin.system(app).text

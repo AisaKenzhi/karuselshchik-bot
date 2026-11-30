@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .db import ClosingConnection
+
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
 
@@ -62,7 +64,7 @@ class Referrals:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path, timeout=10)
+        conn = sqlite3.connect(self.path, timeout=10, factory=ClosingConnection)
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -124,6 +126,16 @@ class Referrals:
                 (owner_id,),
             ).fetchone()
         return int(row["n"])
+
+    def stats(self) -> tuple[int, int]:
+        """Всего выданных кодов и сколько из них активировали."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS total, "
+                "COALESCE(SUM(CASE WHEN used_by IS NOT NULL THEN 1 ELSE 0 END), 0) AS used "
+                "FROM referral_codes"
+            ).fetchone()
+        return int(row["total"]), int(row["used"])
 
     def forget(self, user_id: int) -> None:
         """Убирает и выданные коды, и активации этого пользователя."""

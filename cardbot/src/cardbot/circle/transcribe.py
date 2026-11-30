@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
+import threading
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -15,6 +18,7 @@ import numpy as np
 from .subs import Word
 
 SAMPLE_RATE = 16_000
+log = logging.getLogger(__name__)
 
 
 def decode_audio(path: Path) -> np.ndarray:
@@ -57,22 +61,75 @@ class Transcriber(Protocol):
 class FasterWhisperTranscriber:
     """Ленивая загрузка модели: без faster-whisper бот работает, кружки — нет."""
 
-    def __init__(self, model_size: str = "small", *, device: str = "cpu") -> None:
+    def __init__(
+        self,
+        model_size: str = "small",
+        *,
+        device: str = "cpu",
+        download_root: Path | None = None,
+        attempts: int = 2,
+    ) -> None:
         self.model_size = model_size
         self.device = device
+        self.download_root = download_root
+        self.attempts = max(1, attempts)
         self._model = None
+        self._lock = threading.Lock()
 
     def _load(self):
         if self._model is not None:
             return self._model
+        with self._lock:
+            if self._model is not None:
+                return self._model
+            return self._download()
+
+    def _download(self):
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:  # pragma: no cover - зависит от окружения
             raise TranscriberUnavailable(
                 "faster-whisper не установлен: pip install 'cardbot[whisper]'"
             ) from exc
-        self._model = WhisperModel(self.model_size, device=self.device, compute_type="int8")
-        return self._model
+        if self.download_root is not None:
+            self.download_root.mkdir(parents=True, exist_ok=True)
+        last: Exception | None = None
+        for attempt in range(1, self.attempts + 1):
+            try:
+                self._model = WhisperModel(
+                    self.model_size,
+                    device=self.device,
+                    compute_type="int8",
+                    download_root=str(self.download_root) if self.download_root else None,
+                )
+                return self._model
+            except Exception as exc:  # noqa: BLE001 - сеть, диск и кэш HF падают по-разному
+                last = exc
+                log.warning(
+                    "whisper: модель %s не загрузилась (попытка %s из %s): %s",
+                    self.model_size,
+                    attempt,
+                    self.attempts,
+                    exc,
+                )
+                if attempt < self.attempts:
+                    time.sleep(min(2 * attempt, 5))
+        raise TranscriberUnavailable(
+            f"не удалось загрузить модель whisper «{self.model_size}»: проверь сеть до "
+            f"huggingface.co или прогрей модель заранее. Последняя ошибка: {last}"
+        ) from last
+
+    def warm(self) -> bool:
+        """Заранее грузит модель; False — если не вышло, бот продолжает работать."""
+        already = self._model is not None
+        try:
+            self._load()
+        except TranscriberUnavailable as exc:
+            log.warning("whisper недоступен: %s", exc)
+            return False
+        if not already:
+            log.info("whisper: модель %s загружена", self.model_size)
+        return True
 
     def words(self, path: Path) -> tuple[Word, ...]:
         model = self._load()
@@ -97,5 +154,5 @@ class FasterWhisperTranscriber:
         return tuple(collected)
 
 
-def get_transcriber(model_size: str = "small") -> Transcriber:
-    return FasterWhisperTranscriber(model_size)
+def get_transcriber(model_size: str = "small", download_root: Path | None = None) -> Transcriber:
+    return FasterWhisperTranscriber(model_size, download_root=download_root)
