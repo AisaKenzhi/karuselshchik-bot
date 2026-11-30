@@ -12,7 +12,7 @@ import ipaddress
 import re
 import socket
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import aiohttp
 
@@ -20,6 +20,8 @@ URL_RE = re.compile(r"https?://[^\s<>\"'«»]+")
 MIN_ARTICLE_CHARS = 300
 MAX_PAGE_BYTES = 2_000_000
 DEFAULT_TIMEOUT = 15.0
+MAX_REDIRECTS = 3
+REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 
 SKIP_TAGS = frozenset(
     {
@@ -197,7 +199,11 @@ async def fetch_article(
     timeout: float = DEFAULT_TIMEOUT,
     max_bytes: int = MAX_PAGE_BYTES,
 ) -> str:
-    """Скачивает страницу и возвращает её основной текст."""
+    """Скачивает страницу и возвращает её основной текст.
+
+    Каждый хоп редиректа проверяется заново: иначе публичный адрес мог бы увести
+    запрос на 127.0.0.1 или 169.254.169.254 (метаданные облака).
+    """
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"}:
         raise SourceError("Поддерживаются только ссылки http и https.")
@@ -206,23 +212,49 @@ async def fetch_article(
     client_timeout = aiohttp.ClientTimeout(total=timeout)
     headers = {"User-Agent": "Mozilla/5.0 (compatible; cardbot/0.1; +article reader)"}
     try:
-        async with (
-            aiohttp.ClientSession(timeout=client_timeout, headers=headers) as session,
-            session.get(url, max_redirects=3) as response,
-        ):
-            if response.status >= 400:
-                raise SourceError(f"Страница ответила кодом {response.status}.")
-            content_type = response.headers.get("Content-Type", "").lower()
-            if content_type and "html" not in content_type and "text" not in content_type:
-                raise SourceError("По ссылке не страница с текстом.")
-            body = await response.content.read(max_bytes)
-            charset = response.charset or "utf-8"
+        async with aiohttp.ClientSession(timeout=client_timeout, headers=headers) as session:
+            response = await _follow(session, url)
+            try:
+                if response.status >= 400:
+                    raise SourceError(f"Страница ответила кодом {response.status}.")
+                content_type = response.headers.get("Content-Type", "").lower()
+                if (
+                    content_type
+                    and "html" not in content_type
+                    and "text" not in content_type
+                ):
+                    raise SourceError("По ссылке не страница с текстом.")
+                body = await response.content.read(max_bytes)
+                charset = response.charset or "utf-8"
+            finally:
+                response.release()
     except aiohttp.ClientError as exc:
         raise SourceError(f"Не смог открыть страницу: {exc.__class__.__name__}.") from exc
     except TimeoutError as exc:
         raise SourceError(f"Сайт не ответил за {timeout:.0f} с.") from exc
 
     return extract_article_text(body.decode(charset, "ignore"))
+
+
+async def _follow(session: aiohttp.ClientSession, url: str):
+    """Идёт по редиректам вручную, проверяя адрес каждого хопа."""
+    current = url
+    for hop in range(MAX_REDIRECTS + 1):
+        parsed = urlparse(current)
+        if parsed.scheme not in {"http", "https"}:
+            raise SourceError("Перенаправление увело с http(s) — не читаю.")
+        await _ensure_public(parsed.hostname)
+        response = await session.get(current, allow_redirects=False)
+        if response.status not in REDIRECT_CODES:
+            return response
+        location = response.headers.get("Location")
+        response.release()
+        if not location:
+            raise SourceError("Страница перенаправила без адреса.")
+        if hop >= MAX_REDIRECTS:
+            raise SourceError("Слишком много перенаправлений.")
+        current = urljoin(current, location)
+    raise SourceError("Слишком много перенаправлений.")
 
 
 def words_to_text(words) -> str:

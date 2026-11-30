@@ -252,6 +252,12 @@ def _subscription_line(app: App, lang: str = "ru") -> str:
     return t(lang, "sub.line", url=f"https://t.me/{channel}")
 
 
+def _oversized(media, settings) -> bool:
+    """Больше ли файл лимита MAX_UPLOAD_MB — решаем до скачивания."""
+    size = getattr(media, "file_size", 0) or 0
+    return size > settings.max_upload_mb * 1024 * 1024
+
+
 def _queue_hint(exc: Overloaded) -> str:
     return f" Сейчас ждут: {exc.waiting}." if exc.waiting else ""
 
@@ -774,6 +780,12 @@ async def on_source_voice(
             "в одну карусель."
         )
         return
+    if _oversized(media, app.settings):
+        await message.answer(
+            f"Файл больше {app.settings.max_upload_mb} МБ — такое не беру. "
+            "Запиши короткую заметку или пришли текстом."
+        )
+        return
     if not await _require_subscription(message, app, bot):
         return
     quota = app.quota.peek(message.from_user.id)
@@ -952,6 +964,16 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
 @router.message(Flow.video, F.video | F.video_note)
 async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
     media = message.video_note or message.video
+    mime = (getattr(media, "mime_type", "") or "").lower()
+    if not message.video_note and mime and not mime.startswith("video/"):
+        await message.answer("Это не видео — пришли ролик или кружок.")
+        return
+    if _oversized(media, app.settings):
+        await message.answer(
+            f"Видео больше {app.settings.max_upload_mb} МБ — не скачаю. "
+            "Обрежь до минуты."
+        )
+        return
     if media.duration and media.duration > app.settings.max_circle_seconds:
         await message.answer(
             f"Слишком длинное видео: {media.duration} с. Нужно до "

@@ -45,6 +45,7 @@ class Settings:
     circle_size: int = 640
     max_circle_seconds: float = 60.0
     max_voice_seconds: float = 300.0
+    max_upload_mb: int = 20
     min_source_chars: int = 180
     max_cards: int = 7
     heavy_slots: int = 2
@@ -110,6 +111,7 @@ class Settings:
             ("WORK_TTL_HOURS", self.work_ttl_hours, 1),
             ("LIBRARY_TTL_DAYS", self.library_ttl_days, 1),
             ("BACKUP_KEEP", self.backup_keep, 1),
+            ("MAX_UPLOAD_MB", self.max_upload_mb, 1),
         ]
         for name, value, minimum in checks:
             if value < minimum:
@@ -143,6 +145,7 @@ class Settings:
             min_source_chars=_int_env("MIN_SOURCE_CHARS", 180),
             max_cards=_int_env("MAX_CARDS", 7),
             max_voice_seconds=_int_env("MAX_VOICE_SECONDS", 300),
+            max_upload_mb=_int_env("MAX_UPLOAD_MB", 20),
             heavy_slots=_int_env("HEAVY_SLOTS", 2),
             queue_limit=_int_env("QUEUE_LIMIT", 4),
             rate_per_minute=_int_env("RATE_PER_MINUTE", 10),
