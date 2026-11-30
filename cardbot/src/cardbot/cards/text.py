@@ -6,34 +6,99 @@ from PIL import ImageDraw, ImageFont
 
 from ..fonts import font as load_font
 
+# Служебные слова, которые нельзя оставлять в конце строки: предлог без слова
+# после себя читается как обрыв. Сравниваем без пунктуации и в нижнем регистре.
+SMALL_WORDS = frozenset(
+    {
+        "в", "во", "на", "по", "с", "со", "к", "ко", "у", "о", "об", "обо",
+        "от", "ото", "до", "из", "изо", "за", "для", "при", "над", "под",
+        "без", "через", "меж", "между", "перед", "передо", "около", "после",
+        "сквозь", "ради", "про", "и", "а", "но", "или", "либо", "что", "как",
+        "не", "ни", "же", "ли", "бы", "то", "это",
+    }
+)
+
+
+def _bare(word: str) -> str:
+    return word.strip(".,!?;:—–-«»\"'()").lower()
+
+
+def _pop_preposition(line: str) -> tuple[str, str]:
+    """Отрывает служебные слова с конца строки: (строка без них, оторванное)."""
+    words = line.split()
+    carried: list[str] = []
+    while len(words) > 1 and _bare(words[-1]) in SMALL_WORDS:
+        carried.insert(0, words.pop())
+    return " ".join(words), " ".join(carried)
+
+
+def _split_long(
+    word: str, fnt: ImageFont.FreeTypeFont, max_width: float
+) -> tuple[str, str]:
+    """Режет слово без дефиса, если оно шире колонки целиком."""
+    cut = len(word)
+    while cut > 1 and fnt.getlength(word[:cut]) > max_width:
+        cut -= 1
+    return word[:cut], word[cut:]
+
+
+def _fix_widow(
+    lines: list[str], fnt: ImageFont.FreeTypeFont, max_width: float
+) -> list[str]:
+    """Одно слово в последней строке тянем с предыдущей — без «сироты»."""
+    if len(lines) < 2 or len(lines[-1].split()) != 1:
+        return lines
+    previous = lines[-2].split()
+    if len(previous) < 2:
+        return lines
+    take = 1
+    while take < len(previous) - 1 and _bare(previous[-take - 1]) in SMALL_WORDS:
+        take += 1
+    moved = " ".join(previous[-take:] + [lines[-1]])
+    if fnt.getlength(moved) > max_width:
+        return lines
+    lines[-2] = " ".join(previous[:-take])
+    lines[-1] = moved
+    return lines
+
+
+def _wrap_paragraph(
+    words: list[str], fnt: ImageFont.FreeTypeFont, max_width: float
+) -> list[str]:
+    lines: list[str] = []
+    line = ""
+    for word in words:
+        candidate = f"{line} {word}".strip()
+        if not line:
+            while fnt.getlength(word) > max_width:
+                head, word = _split_long(word, fnt, max_width)
+                lines.append(head)
+                if not word:
+                    break
+            line = word
+        elif fnt.getlength(candidate) <= max_width:
+            line = candidate
+        else:
+            trimmed, carry = _pop_preposition(line)
+            lines.append(trimmed)
+            line = f"{carry} {word}".strip() if carry else word
+    if line:
+        lines.append(line)
+    return lines
+
 
 def wrap(text: str, fnt: ImageFont.FreeTypeFont, max_width: float) -> list[str]:
-    """Переносит текст по словам, длинные слова режет принудительно."""
+    """Переносит текст по словам без висячих предлогов и одинокого слова в конце.
+
+    Длинные слова режет принудительно: иначе они вылезут за поля.
+    """
     lines: list[str] = []
     for paragraph in text.split("\n"):
         words = paragraph.split()
         if not words:
             lines.append("")
             continue
-        line = ""
-        for word in words:
-            candidate = f"{line} {word}".strip()
-            if fnt.getlength(candidate) <= max_width or not line:
-                if fnt.getlength(candidate) > max_width and not line:
-                    while word and fnt.getlength(word) > max_width:
-                        cut = len(word)
-                        while cut > 1 and fnt.getlength(word[:cut]) > max_width:
-                            cut -= 1
-                        lines.append(word[:cut])
-                        word = word[cut:]
-                    line = word
-                else:
-                    line = candidate
-            else:
-                lines.append(line)
-                line = word
-        if line:
-            lines.append(line)
+        lines.extend(_fix_widow(_wrap_paragraph(words, fnt, max_width), fnt, max_width))
     return lines
 
 

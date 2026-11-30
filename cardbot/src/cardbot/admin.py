@@ -13,7 +13,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .cards.themes import THEMES
-from .metrics import CAROUSEL, CIRCLE, ERROR, PAID, QUOTA_REFUSED
+from .metrics import (
+    CAROUSEL,
+    CIRCLE,
+    ERROR,
+    FUNNEL_STEPS,
+    PAID,
+    QUOTA_REFUSED,
+    funnel_report,
+)
 from .quota import PRO
 from .service import App
 
@@ -118,7 +126,28 @@ def overview(app: App) -> Screen:
     ]
     rows = (
         (Button("👥 Пользователи", "adm:users:0"), Button("💰 Деньги", "adm:money")),
-        (Button("⚙️ Система", "adm:system"), Button(REFRESH, "adm:overview")),
+        (Button("📈 Воронка", "adm:funnel"), Button("⚙️ Система", "adm:system")),
+        (Button(REFRESH, "adm:overview"),),
+    )
+    return Screen("\n".join(lines), rows)
+
+
+def funnel(app: App) -> Screen:
+    """Воронка за сегодня и последние семь дней: где отваливаются люди."""
+    days = app.metrics.daily_range(7)
+    today_counts = days[0][1]
+    lines = ["📈 Воронка", "Сегодня (UTC):"]
+    lines += [f" {line}" for line in funnel_report(today_counts)]
+    lines += ["", "Последние 7 дней (шаги слитно):"]
+    filled = [(day, counts) for day, counts in days if any(counts.values())]
+    for day, counts in filled:
+        chain = " → ".join(str(counts.get(key, 0)) for key, _label in FUNNEL_STEPS)
+        lines.append(f" {day[5:]}: {chain}")
+    if not filled:
+        lines.append(" Пока пусто — данных за неделю нет.")
+    rows = (
+        (Button(REFRESH, "adm:funnel"),),
+        (Button("🏠 Обзор", "adm:overview"),),
     )
     return Screen("\n".join(lines), rows)
 

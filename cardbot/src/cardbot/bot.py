@@ -42,7 +42,17 @@ from .circle.transcribe import TranscriberUnavailable
 from .i18n import LANGUAGES, detect, normalize, t
 from .inline import build_inline_results, build_text_results
 from .limits import Overloaded
-from .metrics import CAROUSEL, CIRCLE, ERROR, QUOTA_REFUSED, format_stats
+from .metrics import (
+    CAROUSEL,
+    CIRCLE,
+    ERROR,
+    MATERIAL,
+    QUOTA_REFUSED,
+    RENDERED,
+    START,
+    THEME,
+    format_stats,
+)
 from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
 from .sources import SourceError, fetch_article, find_url, words_to_text
@@ -287,6 +297,7 @@ async def on_sub_check(callback: CallbackQuery, app: App, bot: Bot) -> None:
 async def on_start(message: Message, app: App, state: FSMContext) -> None:
     await state.clear()
     payload = (message.text or "").split(maxsplit=1)
+    app.metrics.bump_day(START)
     if len(payload) == 2 and payload[1].strip() == "inline":
         await message.answer(
             "Инлайн: в любом чате набери "
@@ -362,6 +373,8 @@ def admin_screen(app: App, parts: list[str]) -> tuple[admin.Screen, str | None]:
         return admin.money(app), None
     if section == "system":
         return admin.system(app), None
+    if section == "funnel":
+        return admin.funnel(app), None
     if section == "users":
         return admin.users(app, int(parts[2]) if len(parts) > 2 else 0), None
     if section == "user":
@@ -737,6 +750,7 @@ async def _accept_source_text(
         await _refuse_quota(message, quota, app)
         return
     quota = app.quota.consume(message.from_user.id)
+    app.metrics.bump_day(MATERIAL)
     await state.update_data(text=text, format=DEFAULT_FORMAT)
     await state.set_state(Flow.theme)
     await message.answer(
@@ -867,6 +881,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         )
         await callback.answer()
         return
+    app.metrics.bump_day(THEME)
 
     user_id = callback.from_user.id
     wait = app.guard.check_rate(user_id)
@@ -923,6 +938,7 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
         )
         _purge_history(app, callback.from_user.id)
     app.metrics.bump(CAROUSEL)
+    app.metrics.bump_day(RENDERED)
     await callback.message.answer(
         f"Готово: {len(result.paths)} карточек {size_label(size)}, шаблон «{THEMES[theme].name}».\n"
         f"{_quota_line(quota)}\n\n"
@@ -966,6 +982,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     try:
         async with app.guard.heavy(user_id):
             quota = app.quota.consume(user_id)
+            app.metrics.bump_day(MATERIAL)
             if not quota.allowed:
                 cleanup(work)
                 await _refuse_quota(message, quota, app)
