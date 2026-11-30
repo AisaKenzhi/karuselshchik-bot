@@ -52,6 +52,8 @@ class Settings:
     rate_per_minute: int = 10
     task_timeout_seconds: float = 240.0
     work_ttl_hours: int = 6
+    library_ttl_days: int = 30
+    backup_keep: int = 7
     send_as_documents: bool = False
 
     @property
@@ -106,6 +108,8 @@ class Settings:
             ("QUEUE_LIMIT", self.queue_limit, 0),
             ("RATE_PER_MINUTE", self.rate_per_minute, 1),
             ("WORK_TTL_HOURS", self.work_ttl_hours, 1),
+            ("LIBRARY_TTL_DAYS", self.library_ttl_days, 1),
+            ("BACKUP_KEEP", self.backup_keep, 1),
         ]
         for name, value, minimum in checks:
             if value < minimum:
@@ -144,6 +148,8 @@ class Settings:
             rate_per_minute=_int_env("RATE_PER_MINUTE", 10),
             task_timeout_seconds=float(_int_env("TASK_TIMEOUT_SECONDS", 240)),
             work_ttl_hours=_int_env("WORK_TTL_HOURS", 6),
+            library_ttl_days=_int_env("LIBRARY_TTL_DAYS", 30),
+            backup_keep=_int_env("BACKUP_KEEP", 7),
             send_as_documents=_bool_env("SEND_AS_DOCUMENTS"),
         )
         return settings.validate()

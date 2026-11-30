@@ -15,6 +15,7 @@ from .config import Settings
 from .limits import RetryingSession, single_instance
 from .logging_setup import setup_logging
 from .reminders import run_reminders
+from .retention import run_retention
 from .service import App
 
 COMMANDS = [
@@ -23,6 +24,8 @@ COMMANDS = [
     BotCommand(command="history", description="Последние карусели и ZIP"),
     BotCommand(command="ref", description="Пригласить друга"),
     BotCommand(command="pro", description="PRO за звёзды или по коду"),
+    BotCommand(command="lang", description="Язык интерфейса"),
+    BotCommand(command="styles", description="Шаблоны картинками"),
     BotCommand(command="cancel", description="Отменить"),
     BotCommand(command="privacy", description="Что бот хранит"),
     BotCommand(command="help", description="Как пользоваться"),
@@ -70,13 +73,17 @@ async def run() -> None:
             run_reminders(bot, app, age_hours=settings.reminder_hours)
         )
         backups = asyncio.create_task(
-            run_backups(settings.db_path, settings.data_dir / "backups", keep=7)
+            run_backups(
+                settings.db_path, settings.data_dir / "backups", keep=settings.backup_keep
+            )
         )
+        retention = asyncio.create_task(run_retention(app.library, settings))
         warm = asyncio.create_task(warm_transcriber(app)) if settings.whisper_preload else None
         await dispatcher.start_polling(bot, app=app)
     finally:
         reminders.cancel()
         backups.cancel()
+        retention.cancel()
         if warm is not None:
             warm.cancel()
         await bot.session.close()

@@ -28,13 +28,14 @@ def _callbacks(markup) -> list[str]:
             if button.callback_data]
 
 
-def test_menu_has_five_entries(app):
+def test_menu_has_six_entries(app):
     assert _callbacks(menu_keyboard(app)) == [
         "menu:carousel",
         "menu:circle",
         "menu:styles",
         "menu:pro",
         "menu:ref",
+        "menu:lang",
     ]
 
 

@@ -15,6 +15,7 @@ from .circle.render import build_video_note, probe
 from .circle.subs import Cue, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
+from .i18n import Languages
 from .library import Library
 from .limits import Guard
 from .metrics import Metrics
@@ -186,6 +187,7 @@ class App:
     payments: Payments
     referrals: Referrals
     metrics: Metrics
+    languages: Languages | None = None
     transcriber: Transcriber | None = None
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
@@ -208,6 +210,8 @@ class App:
         self.quota.forget(user_id)
         self.referrals.forget(user_id)
         self.payments.forget(user_id)
+        if self.languages is not None:
+            self.languages.forget(user_id)
 
     def make_transcriber(self) -> Transcriber:
         if self.transcriber is None:
@@ -240,6 +244,7 @@ class App:
             library=Library(settings.db_path),
             payments=Payments(settings.db_path),
             referrals=Referrals(settings.db_path),
+            languages=Languages(settings.db_path),
             metrics=Metrics(settings.db_path),
             guard=Guard(
                 slots=settings.heavy_slots,

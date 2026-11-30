@@ -150,6 +150,21 @@ class Library:
             ).fetchall()
         return [self._row(row) for row in rows]
 
+    def expired(self, created_before: str) -> list[LibraryItem]:
+        """Карусели, созданные раньше указанного момента (isoformat, UTC)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM items WHERE created_at < ?", (created_before,)
+            ).fetchall()
+        return [self._row(row) for row in rows]
+
+    def all_dirs(self) -> set[str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT dir FROM items WHERE dir IS NOT NULL"
+            ).fetchall()
+        return {str(row["dir"]) for row in rows}
+
     def remove(self, item_id: int) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM items WHERE id = ?", (item_id,))

@@ -39,6 +39,7 @@ from .cards.themes import THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
+from .i18n import LANGUAGES, detect, normalize, t
 from .inline import build_inline_results, build_text_results
 from .limits import Overloaded
 from .metrics import CAROUSEL, CIRCLE, ERROR, QUOTA_REFUSED, format_stats
@@ -60,15 +61,40 @@ class Flow(StatesGroup):
     video = State()
 
 
-def menu_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
+def _lang(app: App, user) -> str:
+    """Язык пользователя: сохранённый выбор, иначе язык профиля Telegram."""
+    languages = getattr(app, "languages", None)
+    if languages is not None:
+        saved = languages.get(user.id)
+        if saved:
+            return saved
+    return detect(getattr(user, "language_code", None))
+
+
+def menu_keyboard(
+    app: App, user_id: int | None = None, lang: str | None = None
+) -> InlineKeyboardMarkup:
+    selected = lang or "ru"
     builder = InlineKeyboardBuilder()
-    builder.button(text="📸 Карусель из текста", callback_data="menu:carousel")
-    builder.button(text="🎬 Кружок с субтитрами", callback_data="menu:circle")
-    builder.button(text="🎨 Шаблоны", callback_data="menu:styles")
-    builder.button(text="💎 PRO", callback_data="menu:pro")
-    builder.button(text="🎁 Пригласить друга", callback_data="menu:ref")
+    builder.button(text=t(selected, "menu.carousel"), callback_data="menu:carousel")
+    builder.button(text=t(selected, "menu.circle"), callback_data="menu:circle")
+    builder.button(text=t(selected, "menu.styles"), callback_data="menu:styles")
+    builder.button(text=t(selected, "menu.pro"), callback_data="menu:pro")
+    builder.button(text=t(selected, "menu.ref"), callback_data="menu:ref")
+    builder.button(text=t(selected, "menu.lang"), callback_data="menu:lang")
     if user_id is not None and admin.is_admin(app, user_id):
-        builder.button(text="🛠 Админ-панель", callback_data="adm:overview")
+        builder.button(
+            text=t(selected, "menu.admin"), callback_data="adm:overview"
+        )
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def lang_keyboard(current: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for code, name in LANGUAGES.items():
+        mark = "✅ " if code == current else ""
+        builder.button(text=f"{mark}{name}", callback_data=f"lang:{code}")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -193,28 +219,27 @@ def _purge_history(app: App, user_id: int, keep: int = 20) -> None:
         app.library.remove(item.id)
 
 
-def _quota_line(quota, until=None) -> str:
+def _quota_line(quota, until=None, lang: str = "ru") -> str:
     if quota.plan == "pro":
         tail = f" до {until:%d.%m.%Y}" if until else ""
-        return f"PRO{tail}: {quota.used} из {quota.limit} сегодня."
-    return f"Бесплатно: осталось {quota.remaining} из {quota.limit} на сегодня (UTC)."
+        return t(lang, "quota.pro", until=tail, used=quota.used, limit=quota.limit)
+    return t(lang, "quota.free", remaining=quota.remaining, limit=quota.limit)
 
 
 async def _refuse_quota(message: Message, quota, app: App) -> None:
+    lang = _lang(app, message.from_user)
     app.metrics.bump(QUOTA_REFUSED)
     await message.answer(
-        "Лимит на сегодня закончился: "
-        f"{quota.limit} генераций в сутки. Счётчик обнулится в 00:00 UTC.\n\n"
-        "PRO снимает лимит: пришли /pro, если у тебя есть код.",
-        reply_markup=menu_keyboard(app),
+        t(lang, "refusal", limit=quota.limit),
+        reply_markup=menu_keyboard(app, message.from_user.id, lang),
     )
 
 
-def _subscription_line(app: App) -> str:
+def _subscription_line(app: App, lang: str = "ru") -> str:
     channel = app.settings.required_channel
     if not channel:
-        return "Подписки на каналы не прошу — просто пользуйся."
-    return f"Бесплатно — по подписке на канал https://t.me/{channel}."
+        return t(lang, "sub.none")
+    return t(lang, "sub.line", url=f"https://t.me/{channel}")
 
 
 def _queue_hint(exc: Overloaded) -> str:
@@ -229,13 +254,16 @@ async def _require_subscription(message: Message, app: App, bot: Bot) -> bool:
         return True
     if await is_subscribed(bot, channel, user_id) is not False:
         return True
+    lang = _lang(app, message.from_user)
     builder = InlineKeyboardBuilder()
-    builder.row(InlineKeyboardButton(text="📣 Подписаться", url=f"https://t.me/{channel}"))
-    builder.row(InlineKeyboardButton(text="✅ Я подписался", callback_data="sub:check"))
+    builder.row(
+        InlineKeyboardButton(text=t(lang, "sub.button"), url=f"https://t.me/{channel}")
+    )
+    builder.row(
+        InlineKeyboardButton(text=t(lang, "sub.check_button"), callback_data="sub:check")
+    )
     await message.answer(
-        f"Бесплатно бот работает по подписке на канал https://t.me/{channel}.\n"
-        "Подпишись и пришли материал снова.\n\n"
-        "PRO подписку не требует.",
+        t(lang, "sub.need", url=f"https://t.me/{channel}"),
         reply_markup=builder.as_markup(),
     )
     return False
@@ -243,16 +271,15 @@ async def _require_subscription(message: Message, app: App, bot: Bot) -> bool:
 
 @router.callback_query(F.data == "sub:check")
 async def on_sub_check(callback: CallbackQuery, app: App, bot: Bot) -> None:
+    lang = _lang(app, callback.from_user)
     channel = app.settings.required_channel
     if channel and await is_subscribed(bot, channel, callback.from_user.id) is False:
-        await callback.answer(
-            "Подписки пока не видно — проверь канал и нажми ещё раз.", show_alert=True
-        )
+        await callback.answer(t(lang, "sub.missing"), show_alert=True)
         return
-    await callback.answer("Подписка видна")
+    await callback.answer(t(lang, "sub.seen"))
     await callback.message.answer(
-        "Подписка видна. Пришли материал — соберу карусель или кружок.",
-        reply_markup=menu_keyboard(app),
+        t(lang, "sub.ok"),
+        reply_markup=menu_keyboard(app, callback.from_user.id, lang),
     )
 
 
@@ -284,21 +311,19 @@ async def on_start(message: Message, app: App, state: FSMContext) -> None:
             reply_markup=menu_keyboard(app),
         )
         return
+    lang = _lang(app, message.from_user)
+    if app.languages is not None and app.languages.get(message.from_user.id) is None:
+        app.languages.set(message.from_user.id, lang)
     quota = app.quota.peek(message.from_user.id)
     admin_line = (
-        "\n\n🛠 Ты админ: /admin — панель с цифрами и данными."
-        if admin.is_admin(app, message.from_user.id)
-        else ""
+        t(lang, "start.admin") if admin.is_admin(app, message.from_user.id) else ""
     )
     await message.answer(
-        "Привет. Я делаю две вещи за 10 секунд:\n\n"
-        "📸 Карусель — пришли заметку, получишь 5–7 карточек 1080×1350 "
-        f"в одном из {len(THEMES)} шаблонов.\n"
-        "🎬 Кружок — пришли видео, получишь кружок с крупными субтитрами и рамкой.\n\n"
-        f"{_quota_line(quota)}\n"
-        f"{_subscription_line(app)}"
+        f"{t(lang, 'start.body', themes=len(THEMES))}\n\n"
+        f"{_quota_line(quota, lang=lang)}\n"
+        f"{_subscription_line(app, lang)}"
         f"{admin_line}",
-        reply_markup=menu_keyboard(app, message.from_user.id),
+        reply_markup=menu_keyboard(app, message.from_user.id, lang),
     )
 
 
@@ -384,55 +409,44 @@ async def on_admin_callback(callback: CallbackQuery, app: App) -> None:
 
 @router.message(Command("forget"))
 async def on_forget(message: Message, app: App) -> None:
+    lang = _lang(app, message.from_user)
     app.forget_user(message.from_user.id)
     await message.answer(
-        "Стёр всё, что у меня было про тебя: карусели и файлы, тариф, реферальные коды "
-        "и чеки. Начнём заново — /start.",
-        reply_markup=menu_keyboard(app),
+        t(lang, "forget.done"), reply_markup=menu_keyboard(app, lang=lang)
     )
 
 
 @router.message(Command("privacy"))
-async def on_privacy(message: Message) -> None:
-    await message.answer(
-        "Что я храню: твой id, тариф, счётчик действий за сутки, до 20 последних "
-        "каруселей (картинки и file_id), реферальные коды и номера чеков. "
-        "Тексты заметок и голосовые не сохраняю: обработал и забыл.\n"
-        "Чего не делаю: не передаю данные третьим лицам, не читаю чужие чаты.\n"
-        "/forget удаляет всё личное сразу."
-    )
+async def on_privacy(message: Message, app: App) -> None:
+    lang = _lang(app, message.from_user)
+    await message.answer(t(lang, "privacy.body"))
 
 
 @router.message(Command("help"))
 async def on_help(message: Message, app: App) -> None:
+    lang = _lang(app, message.from_user)
     await message.answer(
-        "Как пользоваться:\n"
-        "1. «Карусель из текста» → пришли заметку, голосовое или ссылку на статью "
-        "(от 40 символов) → выбери шаблон и формат (4:5, 1:1, 9:16).\n"
-        "2. «Кружок с субтитрами» → пришли видео до 60 секунд → выбери рамку.\n"
-        "3. В любом чате: @"
-        f"{app.settings.bot_username} → свои карусели.\n\n"
-        "Команды: /styles — все шаблоны картинками, /history — мои карусели, "
-        "/limit — остаток на сегодня, /pro — активировать PRO, /cancel — отмена.",
-        reply_markup=menu_keyboard(app),
+        t(lang, "help.body", bot=app.settings.bot_username),
+        reply_markup=menu_keyboard(app, message.from_user.id, lang),
     )
 
 
 @router.message(Command("styles"))
-async def on_styles(message: Message) -> None:
-    await _send_previews(message)
+async def on_styles(message: Message, app: App) -> None:
+    await _send_previews(message, app)
 
 
 @router.callback_query(F.data == "menu:styles")
-async def on_styles_button(callback: CallbackQuery) -> None:
+async def on_styles_button(callback: CallbackQuery, app: App) -> None:
     await callback.answer()
-    await _send_previews(callback.message)
+    await _send_previews(callback.message, app)
 
 
-async def _send_previews(message: Message) -> None:
+async def _send_previews(message: Message, app: App) -> None:
+    lang = _lang(app, message.from_user)
     items = preview_paths()
     if not items:
-        await message.answer("Превью шаблонов на этом сервере ещё не собраны.")
+        await message.answer(t(lang, "styles.empty"))
         return
     await message.answer_media_group(
         [
@@ -440,23 +454,56 @@ async def _send_previews(message: Message) -> None:
             for key, path in items
         ]
     )
+    await message.answer(t(lang, "styles.hint"))
+
+
+@router.message(Command("lang"))
+async def on_lang(message: Message, app: App) -> None:
+    lang = _lang(app, message.from_user)
     await message.answer(
-        "Пришли заметку — и выбери любой из этих шаблонов, карточки соберутся в нём."
+        t(lang, "lang.title", current=LANGUAGES[lang]),
+        reply_markup=lang_keyboard(lang),
     )
+
+
+@router.callback_query(F.data == "menu:lang")
+async def on_lang_button(callback: CallbackQuery, app: App) -> None:
+    lang = _lang(app, callback.from_user)
+    await callback.answer()
+    await callback.message.answer(
+        t(lang, "lang.title", current=LANGUAGES[lang]),
+        reply_markup=lang_keyboard(lang),
+    )
+
+
+@router.callback_query(F.data.startswith("lang:"))
+async def on_lang_choice(callback: CallbackQuery, app: App) -> None:
+    code = callback.data.split(":", 1)[1]
+    if app.languages is None:
+        await callback.answer()
+        return
+    chosen = app.languages.set(callback.from_user.id, normalize(code))
+    await callback.message.edit_reply_markup(reply_markup=lang_keyboard(chosen))
+    await callback.answer(t(chosen, "lang.saved", name=LANGUAGES[chosen]))
 
 
 @router.message(Command("cancel"))
 async def on_cancel(message: Message, app: App, state: FSMContext) -> None:
     await state.clear()
-    await message.answer("Отменил.", reply_markup=menu_keyboard(app))
+    lang = _lang(app, message.from_user)
+    await message.answer(
+        t(lang, "cancelled"), reply_markup=menu_keyboard(app, message.from_user.id, lang)
+    )
 
 
 @router.message(Command("limit"))
 async def on_limit(message: Message, app: App) -> None:
+    lang = _lang(app, message.from_user)
     quota = app.quota.peek(message.from_user.id)
     until = app.quota.plan_until(message.from_user.id)
     await message.answer(
-        f"Тариф: {quota.plan}\n{_quota_line(quota, until)}", reply_markup=menu_keyboard(app)
+        f"{t(lang, 'limit.title', plan=quota.plan)}\n{_quota_line(quota, until, lang)}",
+        reply_markup=menu_keyboard(app, message.from_user.id, lang),
     )
 
 
@@ -671,16 +718,16 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
 async def _accept_source_text(
     message: Message, app: App, state: FSMContext, text: str, bot: Bot | None = None
 ) -> None:
+    lang = _lang(app, message.from_user)
     if len(text) < MIN_SHORT_CHARS:
         await message.answer(
-            f"Мало текста: {len(text)} символов. Пришли хотя бы {MIN_SHORT_CHARS} — "
-            "из такого получится одна карточка-цитата."
+            t(lang, "too_short", chars=len(text), min=MIN_SHORT_CHARS)
+            + t(lang, "too_short_hint")
         )
         return
     if len(text) > MAX_SOURCE_CHARS:
         await message.answer(
-            f"Слишком много: {len(text)} символов. Пришли до {MAX_SOURCE_CHARS} — "
-            "остальное уйдёт в следующую карусель."
+            t(lang, "too_long", chars=len(text), max=MAX_SOURCE_CHARS)
         )
         return
     if bot is not None and not await _require_subscription(message, app, bot):
@@ -693,8 +740,9 @@ async def _accept_source_text(
     await state.update_data(text=text, format=DEFAULT_FORMAT)
     await state.set_state(Flow.theme)
     await message.answer(
-        f"Текст принят: {len(text)} символов. Выбери шаблон:\n"
-        f"{_quota_line(quota)}",
+        t(lang, "theme.prompt", chars=len(text))
+        + _quota_line(quota, lang=lang)
+        + t(lang, "theme.formats"),
         reply_markup=themes_keyboard(),
     )
 
