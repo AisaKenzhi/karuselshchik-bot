@@ -12,6 +12,7 @@ import ipaddress
 import re
 import socket
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
@@ -255,6 +256,46 @@ def extract_post_text(markup: str) -> str:
             "Скопируй текст заметки вручную."
         )
     return text
+
+
+SRT_TIME_RE = re.compile(
+    r"^\s*\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}"
+)
+SRT_INDEX_RE = re.compile(r"^\s*\d+\s*$")
+TAG_RE = re.compile(r"<[^>]{1,40}>|\[[^\]]{1,40}\]|\{\\[^}]{1,40}\}")
+SUBTITLE_SUFFIXES = frozenset({".srt", ".vtt", ".txt", ".md"})
+
+
+def is_subtitle_file(filename: str) -> bool:
+    return Path(filename or "").suffix.lower() in SUBTITLE_SUFFIXES
+
+
+def parse_subtitles(raw: str) -> str:
+    """Текст из .srt/.vtt/.txt: без номеров, таймкодов, тегов и повторов."""
+    source = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lines: list[str] = []
+    for index, raw_line in enumerate(source):
+        line = raw_line.strip()
+        if not line or line.upper() == "WEBVTT":
+            continue
+        if SRT_TIME_RE.match(line):
+            continue
+        if SRT_INDEX_RE.match(line) and _next_line_is_time(source, index):
+            continue
+        line = TAG_RE.sub("", line)
+        line = _clean(line)
+        if not line or (lines and lines[-1].casefold() == line.casefold()):
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _next_line_is_time(source: list[str], index: int) -> bool:
+    for following in source[index + 1 :]:
+        following = following.strip()
+        if following:
+            return bool(SRT_TIME_RE.match(following))
+    return False
 
 
 async def _fetch_html(

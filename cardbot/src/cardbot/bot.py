@@ -55,12 +55,15 @@ from .metrics import (
 )
 from .payments import STARS, parse_payload, pro_payload
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
+from .share import decode_share_text, encode_share_text
 from .sources import (
     SourceError,
     fetch_article,
     fetch_post,
     find_url,
+    is_subtitle_file,
     is_telegram_post,
+    parse_subtitles,
     words_to_text,
 )
 from .subscription import is_subscribed
@@ -324,10 +327,22 @@ async def on_sub_check(callback: CallbackQuery, app: App, bot: Bot) -> None:
 
 
 @router.message(CommandStart())
-async def on_start(message: Message, app: App, state: FSMContext) -> None:
+async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
     await state.clear()
     payload = (message.text or "").split(maxsplit=1)
     app.metrics.bump_day(START)
+    arg = payload[1].strip() if len(payload) == 2 else ""
+    if arg.startswith("text_"):
+        text = decode_share_text(arg)
+        if text is None:
+            await message.answer(
+                "В ссылке нет читаемого текста — Telegram пропускает в неё не больше "
+                "64 символов. Пришли заметку сообщением или файлом .txt/.srt.",
+                reply_markup=menu_keyboard(app),
+            )
+            return
+        await _accept_source_text(message, app, state, text, bot)
+        return
     if len(payload) == 2 and payload[1].strip() == "inline":
         await message.answer(
             "Инлайн: в любом чате набери "
@@ -834,6 +849,61 @@ async def _accept_source_text(
     )
 
 
+@router.message(Flow.text, F.document)
+async def on_source_document(
+    message: Message, app: App, state: FSMContext, bot: Bot
+) -> None:
+    document = message.document
+    name = document.file_name or ""
+    if not is_subtitle_file(name):
+        await message.answer(
+            "Принимаю текст файлом в .txt, .md, .srt или .vtt — пришли такой файл "
+            "или просто вставь заметку сообщением."
+        )
+        return
+    if _oversized(document, app.settings):
+        await message.answer(
+            f"Файл больше {app.settings.max_upload_mb} МБ — такое не беру. "
+            "Пришли заметку текстом или коротким файлом."
+        )
+        return
+    if not await _require_subscription(message, app, bot):
+        return
+    quota = app.quota.peek(message.from_user.id)
+    if not quota.allowed:
+        await _refuse_quota(message, quota, app)
+        return
+
+    suffix = Path(name).suffix.lower()
+    work = app.work_dir(message.from_user.id, "doc")
+    source = work / f"source{suffix}"
+    status = await message.answer("⏳ Читаю файл…")
+    try:
+        await bot.download(document.file_id, destination=source)
+        data = source.read_bytes()
+    except OSError:
+        cleanup(work)
+        await status.edit_text("Файл не скачался. Пришли его ещё раз или текстом.")
+        return
+    finally:
+        cleanup(work)
+
+    for encoding in ("utf-8-sig", "cp1251", "latin-1"):
+        try:
+            raw = data.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    text = parse_subtitles(raw) if suffix in {".srt", ".vtt"} else raw.strip()
+    if not text:
+        await status.edit_text(
+            "В файле не нашёл текста. Пришли заметку сообщением."
+        )
+        return
+    await status.edit_text(f"Из файла достал {len(text.split())} слов.")
+    await _accept_source_text(message, app, state, text, bot)
+
+
 @router.message(Flow.text, F.voice | F.audio)
 async def on_source_voice(
     message: Message, app: App, state: FSMContext, bot: Bot
@@ -886,6 +956,32 @@ async def on_source_voice(
             "Речь не расслышал. Пришли голосовое ближе к микрофону "
             "или просто текстом."
         )
+
+
+@router.message(Command("share"))
+async def on_share(message: Message, app: App) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+    text = parts[1] if len(parts) > 1 else ""
+    if not text.strip() and message.reply_to_message is not None:
+        reply = message.reply_to_message
+        text = reply.text or reply.caption or ""
+    if not text.strip():
+        await message.answer(
+            "Напиши текст после команды или ответь на сообщение: "
+            "/share Пять книг о том, как начать — дам ссылку, которая сразу "
+            "открывает выбор темы."
+        )
+        return
+    payload = encode_share_text(text)
+    if payload is None:
+        await message.answer(
+            "Текст для ссылки длинный: Telegram пропускает в неё не больше "
+            "64 символов — это примерно 45 латинских или 22 кириллических. "
+            "Такое лучше прислать сообщением, карусель соберётся сразу."
+        )
+        return
+    link = f"https://t.me/{app.settings.bot_username}?start={payload}"
+    await message.answer(f"Ссылка: {link}\nОткрывает бота с готовым текстом.")
 
 
 @router.message(Command("history"))
