@@ -66,6 +66,10 @@ class Settings:
     def work_dir(self) -> Path:
         return self.data_dir / "work"
 
+    @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
+
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.work_dir.mkdir(parents=True, exist_ok=True)

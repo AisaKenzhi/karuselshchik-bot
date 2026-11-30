@@ -374,6 +374,7 @@ def system(app: App) -> Screen:
         f"🗂 Библиотека: {items} каруселей у {item_users} чел.",
         f"🧠 Модель whisper: {_model_state(settings)}",
         f"🗄 Бэкап: {backup_line}",
+        "  восстановить: останови бота, затем `python scripts/restore.py --apply`",
         "",
         "Настройки:",
         f" лимит бесплатно: {settings.free_daily_limit}/день",
