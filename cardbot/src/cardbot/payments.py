@@ -89,6 +89,15 @@ class Payments:
             )
             return cursor.rowcount == 1
 
+    def by_user(self) -> dict[int, tuple[int, int]]:
+        """Сумма звёзд и число платежей по каждому пользователю."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT user_id, SUM(stars) AS stars, COUNT(*) AS n "
+                "FROM payments GROUP BY user_id"
+            ).fetchall()
+        return {int(row["user_id"]): (int(row["stars"]), int(row["n"])) for row in rows}
+
     def stars_total(self) -> int:
         with self._connect() as conn:
             row = conn.execute("SELECT COALESCE(SUM(stars), 0) AS n FROM payments").fetchone()

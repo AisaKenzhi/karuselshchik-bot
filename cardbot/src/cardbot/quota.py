@@ -176,6 +176,14 @@ class QuotaStore:
             conn.close()
         return [(int(row["user_id"]), str(row["plan"])) for row in rows]
 
+    def first_day(self, user_id: int) -> str | None:
+        """Первый день, когда пользователь что-то делал (по таблице usage)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT MIN(day) AS day FROM usage WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return str(row["day"]) if row and row["day"] else None
+
     def usage_totals(self, now: datetime | None = None) -> tuple[int, int]:
         """Действий за сегодня и сколько пользователей ими пользовались."""
         conn = self._connect()

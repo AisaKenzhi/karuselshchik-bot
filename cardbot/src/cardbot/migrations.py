@@ -1,9 +1,8 @@
 """Версия схемы БД: одна точка, чтобы изменения базы не ломали существующую.
 
 Максимальная применённая версия хранится в `PRAGMA user_version`. Каждый шаг —
-функция (conn) -> None, применяемая по порядку. Сейчас шагов нет: все таблицы
-создаются через `CREATE TABLE IF NOT EXISTS`, версия 1 — базовая точка отсчёта,
-от которой пойдут будущие изменения.
+функция (conn) -> None, применяемая по порядку. Версия 2 добавляет журнал
+действий админа; всё остальное создаётся через `CREATE TABLE IF NOT EXISTS`.
 """
 
 from __future__ import annotations
@@ -14,11 +13,24 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 Step = Callable[[sqlite3.Connection], None]
 
-STEPS: dict[int, Step] = {}
+
+def _audit_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS audit ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " ts TEXT NOT NULL,"
+        " admin_id INTEGER NOT NULL,"
+        " action TEXT NOT NULL,"
+        " target INTEGER,"
+        " detail TEXT)"
+    )
+
+
+STEPS: dict[int, Step] = {2: _audit_table}
 
 
 def current(path: Path | str) -> int:

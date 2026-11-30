@@ -129,9 +129,22 @@ def overview(app: App) -> Screen:
     rows = (
         (Button("👥 Пользователи", "adm:users:0"), Button("💰 Деньги", "adm:money")),
         (Button("📈 Воронка", "adm:funnel"), Button("📉 Удержание", "adm:retention")),
-        (Button("⚙️ Система", "adm:system"),),
+        (Button("📜 Журнал действий", "adm:audit"), Button("⚙️ Система", "adm:system")),
         (Button(REFRESH, "adm:overview"),),
     )
+    return Screen("\n".join(lines), rows)
+
+
+def audit(app: App) -> Screen:
+    """Последние действия админов: кто выдал PRO, сбросил день, стёр данные."""
+    log = getattr(app, "audit", None)
+    entries = log.recent(20) if log is not None else []
+    lines = ["📜 Журнал действий"]
+    if entries:
+        lines += [""] + [f" {entry.line()}" for entry in entries]
+    else:
+        lines.append("Пока пусто: действия из панели сюда ещё не попадали.")
+    rows = ((Button(REFRESH, "adm:audit"), Button("🏠 Обзор", "adm:overview")),)
     return Screen("\n".join(lines), rows)
 
 
@@ -253,7 +266,10 @@ def money(app: App) -> Screen:
         f"Тариф PRO: {app.settings.pro_days} дней за {app.settings.pro_stars} ⭐",
         f"Реферал даёт {app.settings.referral_days} дней PRO обоим.",
     ]
-    rows = ((Button(REFRESH, "adm:money"),), (Button("🏠 Обзор", "adm:overview"),))
+    rows = (
+        (Button(REFRESH, "adm:money"), Button("📤 CSV", "adm:csv")),
+        (Button("🏠 Обзор", "adm:overview"),),
+    )
     return Screen("\n".join(lines), rows)
 
 

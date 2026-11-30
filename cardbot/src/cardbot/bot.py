@@ -40,6 +40,7 @@ from .cards.themes import THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
 from .circle.transcribe import TranscriberUnavailable
+from .export import users_csv
 from .factcheck import numbers_warning
 from .i18n import LANGUAGES, detect, normalize, t
 from .inline import build_inline_results, build_text_results
@@ -445,7 +446,9 @@ def admin_keyboard(screen: admin.Screen) -> InlineKeyboardMarkup:
     )
 
 
-def admin_screen(app: App, parts: list[str]) -> tuple[admin.Screen, str | None]:
+def admin_screen(
+    app: App, parts: list[str], actor: int | None = None
+) -> tuple[admin.Screen, str | None]:
     """Собирает экран панели по callback-данным вида adm:<раздел>[:...]."""
     section = parts[1] if len(parts) > 1 else "overview"
     if section == "overview":
@@ -458,6 +461,8 @@ def admin_screen(app: App, parts: list[str]) -> tuple[admin.Screen, str | None]:
         return admin.funnel(app), None
     if section == "retention":
         return admin.retention(app), None
+    if section == "audit":
+        return admin.audit(app), None
     if section == "users":
         return admin.users(app, int(parts[2]) if len(parts) > 2 else 0), None
     if section == "user":
@@ -466,14 +471,23 @@ def admin_screen(app: App, parts: list[str]) -> tuple[admin.Screen, str | None]:
         action, user_id = parts[2], int(parts[3])
         if action == "pro":
             until = admin.grant_pro(app, user_id)
+            _audit(app, actor, "pro", user_id, f"до {until:%d.%m.%Y}")
             return admin.user_card(app, user_id), f"PRO до {until:%d.%m.%Y}"
         if action == "reset":
             admin.clear_day(app, user_id)
+            _audit(app, actor, "reset", user_id)
             return admin.user_card(app, user_id), "Счётчик дня сброшен"
         if action == "forget":
             app.forget_user(user_id)
+            _audit(app, actor, "forget", user_id)
             return admin.users(app, 0), f"Данные {user_id} стёрты"
     raise ValueError(f"неизвестный экран панели: {':'.join(parts)}")
+
+
+def _audit(app: App, actor: int | None, action: str, target: int, detail: str = "") -> None:
+    log = getattr(app, "audit", None)
+    if actor is not None and log is not None:
+        log.record(actor, action, target, detail)
 
 
 @router.message(Command("admin"))
@@ -490,8 +504,22 @@ async def on_admin_callback(callback: CallbackQuery, app: App) -> None:
     if not admin.is_admin(app, callback.from_user.id):
         await callback.answer("Это команда админа бота.", show_alert=True)
         return
+    if callback.data == "adm:csv":
+        await callback.answer("Собираю CSV")
+        path = app.settings.data_dir / "export-users.csv"
+        path.write_text(users_csv(app), encoding="utf-8")
+        _audit(app, callback.from_user.id, "export", 0, "users.csv")
+        await callback.message.answer_document(
+            FSInputFile(path, filename="karuselshchik-users.csv"),
+            caption="Пользователи: id, тариф, первый день, расход за день, звёзды, платежи.",
+        )
+        return
     try:
-        screen, note = admin_screen(app, (callback.data or "").split(":"))
+        screen, note = admin_screen(
+            app,
+            (callback.data or "").split(":"),
+            actor=callback.from_user.id,
+        )
     except (ValueError, IndexError, TypeError):
         await callback.answer("Не понял действие, открой /admin заново", show_alert=True)
         return

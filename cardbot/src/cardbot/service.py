@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .audit import AuditLog
 from .cards.render import render_deck as render_cards
 from .cards.themes import DEFAULT_THEME
 from .circle.render import build_video_note, probe
@@ -210,6 +211,7 @@ class App:
     metrics: Metrics
     languages: Languages | None = None
     transcriber: Transcriber | None = None
+    audit: AuditLog | None = None
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 
@@ -271,6 +273,7 @@ class App:
             referrals=Referrals(settings.db_path),
             languages=Languages(settings.db_path),
             metrics=Metrics(settings.db_path),
+            audit=AuditLog(settings.db_path),
             guard=Guard(
                 slots=settings.heavy_slots,
                 queue=settings.queue_limit,
