@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import html
+import json
 import logging
 import secrets
 import shutil
 import sqlite3
 import zipfile
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +39,7 @@ from . import admin, broadcast
 from .ab import cta_text, cta_variant, metric_rendered, metric_taken
 from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
 from .cards.previews import preview_paths
+from .cards.render import CardRenderer, render_slide
 from .cards.themes import DEFAULT_THEME, THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
 from .circle.subs import Cue, Word
@@ -73,7 +76,15 @@ from .sources import (
     words_to_text,
 )
 from .subscription import is_subscribed
-from .textsplit import MIN_SHORT_CHARS, TextTooShort, custom_title, title_variants
+from .textsplit import (
+    MIN_SHORT_CHARS,
+    Deck,
+    TextTooShort,
+    custom_title,
+    deck_from_dict,
+    deck_to_dict,
+    title_variants,
+)
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -112,6 +123,7 @@ class Flow(StatesGroup):
     video = State()
     admin_input = State()
     broadcast_add = State()
+    redo = State()
 
 
 GROUP_TYPES = frozenset({"group", "supergroup"})
@@ -255,6 +267,7 @@ def after_carousel_keyboard(app: App) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="🆕 Ещё одну", callback_data="again")
     builder.button(text="🔁 Другая тема", callback_data="menu:carousel")
+    builder.button(text="✏️ Переделать карточку", callback_data="redo")
     builder.button(text="🎬 Сделать кружок", callback_data="menu:circle")
     builder.row(
         InlineKeyboardButton(
@@ -1516,6 +1529,16 @@ async def _render_carousel(
             file_ids,
             dir=str(out_dir),
         )
+        # Колода рядом с картинками: по ней «Переделать карточку» пересоберёт одну,
+        # не задевая остальные. Кегль тела храним, чтобы вёрстка не поехала.
+        layout = deck_to_dict(result.deck)
+        layout["size"] = list(size)
+        layout["body_size"] = CardRenderer(
+            THEMES[theme], size=size, handle=app.handle
+        ).deck_body_size(result.deck)
+        (out_dir / "deck.json").write_text(
+            json.dumps(layout, ensure_ascii=False), encoding="utf-8"
+        )
         _purge_history(app, user_id)
     app.metrics.bump(CAROUSEL)
     app.metrics.bump_day(RENDERED)
@@ -1648,6 +1671,126 @@ async def on_again(callback: CallbackQuery, app: App, state: FSMContext) -> None
     await callback.message.answer(
         "Пришли новую заметку, ссылку или голосовое — соберу следующую карусель.",
         reply_markup=menu_keyboard(app, callback.from_user.id),
+    )
+
+
+@router.callback_query(F.data == "redo")
+async def on_redo(callback: CallbackQuery, app: App, state: FSMContext) -> None:
+    """R2.9: переделать одну карточку, не трогая остальные."""
+    user_id = callback.from_user.id
+    items = app.library.recent(user_id, limit=1)
+    if not items:
+        await callback.answer("Нет карусели для правки", show_alert=True)
+        return
+    item = items[0]
+    layout = Path(item.dir) / "deck.json" if item.dir else None
+    if layout is None or not layout.exists():
+        await callback.answer(
+            "Эта карусель сохранена без раскладки — собери её заново.", show_alert=True
+        )
+        return
+    total = len(item.file_ids)
+    await state.set_state(Flow.redo)
+    await state.update_data(redo_item=item.id, redo_total=total, redo_index=None)
+    await callback.answer()
+    await callback.message.answer(
+        f"Какую карточку переделать? Пришли номер от 1 до {total}."
+    )
+
+
+@router.message(Flow.redo, F.text)
+async def on_redo_text(message: Message, app: App, state: FSMContext) -> None:
+    data = await state.get_data()
+    text = (message.text or "").strip()
+    total = int(data.get("redo_total") or 0)
+    index = data.get("redo_index")
+    if index is None:
+        if not text.isdigit() or not 1 <= int(text) <= total:
+            await message.answer(f"Нужен номер от 1 до {total}.")
+            return
+        await state.update_data(redo_index=int(text))
+        await message.answer(
+            f"Пришли новый текст для карточки {text}. Остальные не трону."
+        )
+        return
+    try:
+        await _redo_card(message, app, data, int(index), text)
+    finally:
+        await state.clear()
+
+
+async def _redo_card(message: Message, app: App, data: dict, position: int, text: str) -> None:
+    user_id = message.from_user.id
+    item = app.library.get(int(data.get("redo_item") or 0), user_id)
+    if item is None or not item.dir:
+        await message.answer("Карусель уже недоступна — собери её заново.")
+        return
+    folder = Path(item.dir)
+    layout_path = folder / "deck.json"
+    if not layout_path.exists():
+        await message.answer("Не нашёл раскладку этой карусели — собери её заново.")
+        return
+    layout = json.loads(layout_path.read_text(encoding="utf-8"))
+    deck = deck_from_dict(layout)
+    if not 1 <= position <= len(deck.slides):
+        await message.answer("Такой карточки в этой карусели нет.")
+        return
+
+    slides = list(deck.slides)
+    old = slides[position - 1]
+    if old.kind == "cover":
+        new_title, truncated = custom_title(text)
+        if not new_title:
+            await message.answer("Пустой заголовок — пришли текст.")
+            return
+        if truncated:
+            await message.answer("Заголовок длиннее 80 символов — обрезал с многоточием.")
+        slides[position - 1] = replace(old, title=new_title)
+    else:
+        body = " ".join(text.split())
+        if not body:
+            await message.answer("Пустой текст — пришли, что написать на карточке.")
+            return
+        slides[position - 1] = replace(old, body=body, bullets=())
+    updated = Deck(tuple(slides), deck.title if deck.title else slides[0].title)
+
+    theme = item.theme
+    size = tuple(layout.get("size") or (1080, 1350))
+    try:
+        path = await asyncio.to_thread(
+            render_slide,
+            updated,
+            folder,
+            position,
+            theme=theme,
+            handle=app.handle,
+            size=size,
+            with_watermark=app.quota.plan(user_id) != "pro",
+            cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
+            body_size=layout.get("body_size"),
+        )
+    except (OSError, ValueError) as exc:
+        log.warning("redo failed: %s", exc)
+        await message.answer("Не получилось перерисовать карточку — попробуй ещё раз.")
+        return
+
+    if app.settings.send_as_documents:
+        sent = await message.answer_document(FSInputFile(path))
+    else:
+        sent = await message.answer_photo(FSInputFile(path))
+    file_id = _remembered_id(sent)
+    if file_id:
+        app.library.replace_file_id(item.id, user_id, position - 1, file_id)
+
+    new_layout = deck_to_dict(updated)
+    new_layout["size"] = list(size)
+    new_layout["body_size"] = layout.get("body_size")
+    layout_path.write_text(
+        json.dumps(new_layout, ensure_ascii=False), encoding="utf-8"
+    )
+    await message.answer(
+        f"Карточка {position} переделана, остальные не тронуты.",
+        reply_markup=after_carousel_keyboard(app),
     )
 
 

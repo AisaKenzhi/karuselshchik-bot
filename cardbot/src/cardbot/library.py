@@ -96,6 +96,22 @@ class Library:
             ).fetchone()
         return None if row is None else self._row(row)
 
+    def replace_file_id(
+        self, item_id: int, user_id: int, index: int, file_id: str
+    ) -> bool:
+        """Меняет одну карточку в карусели: остальные file_id остаются как были."""
+        item = self.get(item_id, user_id)
+        if item is None or not 0 <= index < len(item.file_ids):
+            return False
+        files = list(item.file_ids)
+        files[index] = file_id
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE items SET file_ids = ? WHERE id = ? AND user_id = ?",
+                (json.dumps(files), item_id, user_id),
+            )
+        return True
+
     def mark_claimed(self, item_id: int, user_id: int) -> None:
         with self._connect() as conn:
             conn.execute(

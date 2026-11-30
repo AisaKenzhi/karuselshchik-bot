@@ -384,6 +384,28 @@ class CardRenderer:
         return image
 
     # ------------------------------------------------------------------- пачка
+    def deck_body_size(self, deck: Deck) -> int | None:
+        """Один кегль тела на всю карусель: по самой тесной карточке-пункту."""
+        points = [s for s in deck.slides if s.kind == "point"]
+        return min(self._needed_size(slide) for slide in points) if points else None
+
+    def _render_slide(
+        self,
+        slide: Slide,
+        path: Path,
+        *,
+        watermark: str | None,
+        cta: str | None,
+    ) -> Path:
+        if slide.kind == "cover":
+            image = self.cover(slide)
+        elif slide.kind == "closing":
+            image = self.closing(slide, cta or self.theme.cta, watermark)
+        else:
+            image = self.point(slide)
+        image.convert("RGB").save(path, "PNG", optimize=True)
+        return path
+
     def render_deck(
         self,
         deck: Deck,
@@ -392,23 +414,47 @@ class CardRenderer:
         watermark: str | None = None,
         cta: str | None = None,
     ) -> list[Path]:
-        points = [s for s in deck.slides if s.kind == "point"]
-        if points:
-            self.body_size = min(self._needed_size(slide) for slide in points)
+        body_size = self.deck_body_size(deck)
+        if body_size is not None:
+            self.body_size = body_size
 
         out_dir.mkdir(parents=True, exist_ok=True)
-        paths: list[Path] = []
-        for position, slide in enumerate(deck.slides, start=1):
-            if slide.kind == "cover":
-                image = self.cover(slide)
-            elif slide.kind == "closing":
-                image = self.closing(slide, cta or self.theme.cta, watermark)
-            else:
-                image = self.point(slide)
-            path = out_dir / f"card_{position:02d}.png"
-            image.convert("RGB").save(path, "PNG", optimize=True)
-            paths.append(path)
-        return paths
+        return [
+            self._render_slide(
+                slide,
+                out_dir / f"card_{position:02d}.png",
+                watermark=watermark,
+                cta=cta,
+            )
+            for position, slide in enumerate(deck.slides, start=1)
+        ]
+
+    def render_one(
+        self,
+        deck: Deck,
+        out_dir: Path,
+        position: int,
+        *,
+        body_size: int | None = None,
+        watermark: str | None = None,
+        cta: str | None = None,
+    ) -> Path:
+        """Перерисовывает одну карточку, не трогая остальные файлы.
+
+        `body_size` берётся от исходной карусели: тот же кегль, чтобы вёрстка
+        соседних карточек осталась прежней.
+        """
+        if body_size is None:
+            body_size = self.deck_body_size(deck)
+        if body_size is not None:
+            self.body_size = body_size
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return self._render_slide(
+            deck.slides[position - 1],
+            out_dir / f"card_{position:02d}.png",
+            watermark=watermark,
+            cta=cta,
+        )
 
 
 def watermark_label(handle: str) -> str:
@@ -429,3 +475,23 @@ def render_deck(
     renderer = CardRenderer(get_theme(theme), size=size, handle=handle)
     label = watermark_label(handle) if with_watermark else None
     return renderer.render_deck(deck, out_dir, watermark=label, cta=cta)
+
+
+def render_slide(
+    deck: Deck,
+    out_dir: Path,
+    position: int,
+    *,
+    theme: str = "minimal",
+    handle: str = "@cardbot",
+    size: tuple[int, int] = (1080, 1350),
+    with_watermark: bool = True,
+    cta: str | None = None,
+    body_size: int | None = None,
+) -> Path:
+    """Одна карточка из готовой колоды: остальные файлы в `out_dir` не трогаются."""
+    renderer = CardRenderer(get_theme(theme), size=size, handle=handle)
+    label = watermark_label(handle) if with_watermark else None
+    return renderer.render_one(
+        deck, out_dir, position, body_size=body_size, watermark=label, cta=cta
+    )

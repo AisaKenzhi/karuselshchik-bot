@@ -126,7 +126,15 @@ def build_carousel(
         if marker.exists():
             cached = tuple(sorted(target.glob("*.png")))
             if cached:
-                return CarouselResult(deck, cached, theme, watermark)
+                # Файлы библиотеки и «Переделать карточку» живут в out_dir,
+                # поэтому кэш отдаём копией, а не ссылками на каталог кэша.
+                out_dir.mkdir(parents=True, exist_ok=True)
+                paths = []
+                for source in cached:
+                    destination = out_dir / source.name
+                    shutil.copy2(source, destination)
+                    paths.append(destination)
+                return CarouselResult(deck, tuple(paths), theme, watermark)
 
     paths = render_cards(
         deck,
@@ -139,6 +147,15 @@ def build_carousel(
     )
     if marker is not None:
         marker.write_text("1", encoding="utf-8")
+    if target != out_dir:
+        # Кэш — только источник: наружу отдаём файлы из рабочей папки вызывающего.
+        out_dir.mkdir(parents=True, exist_ok=True)
+        delivered = []
+        for source in paths:
+            destination = out_dir / Path(source).name
+            shutil.copy2(source, destination)
+            delivered.append(destination)
+        paths = delivered
     return CarouselResult(deck, tuple(paths), theme, watermark)
 
 
