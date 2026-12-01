@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import io
 import json
 import logging
 import secrets
@@ -37,6 +38,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from . import admin, broadcast
 from .ab import cta_text, cta_variant, metric_rendered, metric_taken
+from .brand import parse_color, usable_themes
 from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
 from .cards.previews import preview_paths
 from .cards.render import CardRenderer, render_slide
@@ -124,6 +126,8 @@ class Flow(StatesGroup):
     admin_input = State()
     broadcast_add = State()
     redo = State()
+    brand_accent = State()
+    brand_logo = State()
 
 
 GROUP_TYPES = frozenset({"group", "supergroup"})
@@ -179,6 +183,7 @@ def menu_keyboard(
     builder.button(text=t(selected, "menu.pro"), callback_data="menu:pro")
     builder.button(text=t(selected, "menu.ref"), callback_data="menu:ref")
     builder.button(text=t(selected, "menu.lang"), callback_data="menu:lang")
+    builder.button(text=t(selected, "menu.brand"), callback_data="menu:brand")
     if user_id is not None and admin.is_admin(app, user_id):
         builder.button(
             text=t(selected, "menu.admin"), callback_data="adm:overview"
@@ -828,6 +833,139 @@ async def on_lang_choice(callback: CallbackQuery, app: App) -> None:
     chosen = app.languages.set(callback.from_user.id, normalize(code))
     await callback.message.edit_reply_markup(reply_markup=lang_keyboard(chosen))
     await callback.answer(t(chosen, "lang.saved", name=LANGUAGES[chosen]))
+
+
+def brand_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🎨 Цвет", callback_data="brand:accent")
+    builder.button(text="🖼 Логотип", callback_data="brand:logo")
+    builder.button(text="🗑 Убрать", callback_data="brand:clear")
+    builder.button(text="⬅️ Меню", callback_data="menu:home")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def brand_text(app: App, user_id: int) -> str:
+    accent = app.brand.accent_text(user_id)
+    logo = app.brand.logo(user_id)
+    accent_line = (
+        f"Акцент: {accent}, читается на {len(usable_themes(app.brand.accent(user_id)))} "
+        f"из {len(THEMES)} шаблонов"
+        if accent
+        else "Акцент: родной цвет шаблона"
+    )
+    logo_line = "Логотип: есть, ставится на финальную карточку" if logo else "Логотип: нет"
+    return (
+        "🏷 Бренд\n\n"
+        f"{accent_line}\n{logo_line}\n\n"
+        "Акцент заменяет цвет шаблона только там, где он читается на фоне "
+        "(контраст 4.5:1), на остальных остаётся родной.\n"
+        "Логотип — PNG или фото, не больше 5 МБ; на карточке занимает до 12% ширины."
+    )
+
+
+@router.message(Command("brand"))
+async def on_brand(message: Message, app: App) -> None:
+    await message.answer(
+        brand_text(app, message.from_user.id), reply_markup=brand_keyboard()
+    )
+
+
+@router.callback_query(F.data == "menu:brand")
+async def on_brand_button(callback: CallbackQuery, app: App) -> None:
+    await callback.answer()
+    await callback.message.answer(
+        brand_text(app, callback.from_user.id), reply_markup=brand_keyboard()
+    )
+
+
+@router.callback_query(F.data == "brand:accent")
+async def on_brand_accent(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await state.set_state(Flow.brand_accent)
+    await callback.message.answer(
+        "Пришли цвет в HEX, например #FF4A2E или FF4A2E.\n"
+        "Проверю, на каких шаблонах он читается, и поставлю туда."
+    )
+
+
+@router.message(Flow.brand_accent, F.text)
+async def on_brand_color(message: Message, app: App, state: FSMContext) -> None:
+    color = parse_color(message.text or "")
+    if color is None:
+        await message.answer("Это не цвет. Нужен HEX из шести цифр: #FF4A2E.")
+        return
+    themes = usable_themes(color)
+    if not themes:
+        await message.answer(
+            "Такой цвет сливается с фоном на всех шаблонах — карточки будут нечитаемы. "
+            "Выбери посветлее или потемнее."
+        )
+        return
+    app.brand.set_accent(message.from_user.id, message.text or "")
+    await state.clear()
+    await message.answer(
+        f"Готово: #{color[0]:02X}{color[1]:02X}{color[2]:02X}.\n"
+        f"Читается на {len(themes)} из {len(THEMES)} шаблонов, там и будет; "
+        "на остальных — родной цвет.",
+        reply_markup=brand_keyboard(),
+    )
+
+
+@router.callback_query(F.data == "brand:logo")
+async def on_brand_logo(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await state.set_state(Flow.brand_logo)
+    await callback.message.answer(
+        "Пришли логотип картинкой или файлом PNG (до 5 МБ).\n"
+        "Он встанет в правый нижний угол финальной карточки."
+    )
+
+
+@router.message(Flow.brand_logo, F.photo | F.document)
+async def on_brand_logo_file(message: Message, app: App, state: FSMContext) -> None:
+    if message.document is not None:
+        name = (message.document.file_name or "").lower()
+        mime = message.document.mime_type or ""
+        if not (mime.startswith("image/") or name.endswith(".png")):
+            await message.answer("Нужна картинка: PNG, JPG или WEBP.")
+            return
+        if (message.document.file_size or 0) > 5 * 1024 * 1024:
+            await message.answer("Файл больше 5 МБ — пришли поменьше.")
+            return
+        file_id = message.document.file_id
+    else:
+        file_id = message.photo[-1].file_id
+    buffer = io.BytesIO()
+    try:
+        await message.bot.download(file_id, destination=buffer)
+        app.brand.save_logo(message.from_user.id, buffer.getvalue())
+    except ValueError as exc:
+        await message.answer(f"Не получилось: {exc}. Пришли другую картинку.")
+        return
+    except TelegramBadRequest:
+        await message.answer("Не смог скачать файл, попробуй ещё раз.")
+        return
+    await state.clear()
+    await message.answer(
+        "Логотип сохранён — появится на финальной карточке.",
+        reply_markup=brand_keyboard(),
+    )
+
+
+@router.message(Flow.brand_logo, F.text)
+async def on_brand_logo_text(message: Message) -> None:
+    await message.answer("Жду картинку или PNG-файл, а не текст. /cancel — отмена.")
+
+
+@router.callback_query(F.data == "brand:clear")
+async def on_brand_clear(callback: CallbackQuery, app: App) -> None:
+    app.brand.forget(callback.from_user.id)
+    await callback.answer("Убрал цвет и логотип")
+    await callback.message.answer(
+        "Цвет и логотип убраны, карточки снова с родным акцентом.",
+        reply_markup=brand_keyboard(),
+    )
 
 
 @router.message(Command("cancel"))
@@ -1499,6 +1637,8 @@ async def _render_carousel(
                 cache_dir=app.settings.data_dir / "cache",
                 cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
                 title=title,
+                accent=app.brand.accent_text(user_id),
+                logo=app.brand.logo(user_id),
             )
     except Overloaded:
         cleanup(out_dir)
@@ -1768,6 +1908,8 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
             with_watermark=app.quota.plan(user_id) != "pro",
             cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
             body_size=layout.get("body_size"),
+            accent=app.brand.accent_text(user_id),
+            logo=app.brand.logo(user_id),
         )
     except (OSError, ValueError) as exc:
         log.warning("redo failed: %s", exc)
@@ -1889,6 +2031,8 @@ async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
                 min_chars=app.settings.min_source_chars,
                 max_cards=min(app.settings.max_cards, 5),
                 size=(app.settings.card_width, app.settings.card_height),
+                accent=app.brand.accent_text(query.from_user.id),
+                logo=app.brand.logo(query.from_user.id),
             )
         except TextTooShort:
             result = None

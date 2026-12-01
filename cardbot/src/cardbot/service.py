@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .audit import AuditLog
+from .brand import BrandStore, logo_signature, parse_color
 from .broadcast import Broadcast
 from .cards.render import render_deck as render_cards
 from .cards.themes import DEFAULT_THEME
@@ -59,6 +60,8 @@ def _cache_key(
     min_short_chars: int,
     cta: str | None = None,
     title: str | None = None,
+    accent: str | None = None,
+    logo: str = "",
 ) -> str:
     payload = json.dumps(
         [
@@ -72,6 +75,8 @@ def _cache_key(
             min_short_chars,
             cta,
             title,
+            accent,
+            logo,
         ],
         ensure_ascii=False,
     )
@@ -92,6 +97,8 @@ def build_carousel(
     cache_dir: Path | None = None,
     cta: str | None = None,
     title: str | None = None,
+    accent: str | None = None,
+    logo: Path | None = None,
 ) -> CarouselResult:
     deck = build_deck(
         text,
@@ -120,6 +127,8 @@ def build_carousel(
             min_short_chars,
             cta,
             title,
+            accent,
+            logo_signature(logo),
         )
         target = cache_dir / key
         marker = target / ".ready"
@@ -144,6 +153,8 @@ def build_carousel(
         size=size,
         with_watermark=with_watermark,
         cta=cta,
+        accent=parse_color(accent) if accent else None,
+        logo=logo,
     )
     if marker is not None:
         marker.write_text("1", encoding="utf-8")
@@ -243,12 +254,22 @@ class App:
     errors: ErrorLog = field(default_factory=ErrorLog)
     broadcast: Broadcast = field(default_factory=Broadcast)
     flags: Flags | None = None
+    brand_store: BrandStore | None = None
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 
     @property
     def handle(self) -> str:
         return f"@{self.settings.bot_username}"
+
+    @property
+    def brand(self) -> BrandStore:
+        """Акцент и логотип; создаётся по требованию, тестам достаточно стабов."""
+        if self.brand_store is None:
+            self.brand_store = BrandStore(
+                self.settings.db_path, self.settings.data_dir / "brand"
+            )
+        return self.brand_store
 
     @property
     def library_dir(self) -> Path:
@@ -264,6 +285,7 @@ class App:
         self.quota.forget(user_id)
         self.referrals.forget(user_id)
         self.payments.forget(user_id)
+        self.brand.forget(user_id)
         if self.languages is not None:
             self.languages.forget(user_id)
 
@@ -306,6 +328,7 @@ class App:
             metrics=Metrics(settings.db_path),
             audit=AuditLog(settings.db_path),
             flags=Flags(settings.db_path),
+            brand_store=BrandStore(settings.db_path, settings.data_dir / "brand"),
             guard=Guard(
                 slots=settings.heavy_slots,
                 queue=settings.queue_limit,

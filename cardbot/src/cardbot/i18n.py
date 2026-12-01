@@ -50,6 +50,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "🌍 Language",
         "pl": "🌍 Język",
     },
+    "menu.brand": {
+        "ru": "🏷 Бренд",
+        "en": "🏷 Brand",
+        "pl": "🏷 Marka",
+    },
     "menu.admin": {
         "ru": "🛠 Админ-панель",
         "en": "🛠 Admin panel",
@@ -94,7 +99,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "3. В любом чате: @{bot} → свои карусели.\n\n"
             "Команды: /styles — все шаблоны картинками, /history — мои карусели, "
             "/limit — остаток на сегодня, /pro — активировать PRO, /lang — сменить язык, "
-            "/cancel — отмена."
+            "/brand — свой цвет и логотип, /cancel — отмена."
         ),
         "en": (
             "How to use:\n"
@@ -104,7 +109,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "3. In any chat: @{bot} → your carousels.\n\n"
             "Commands: /styles — all templates as pictures, /history — your carousels, "
             "/limit — what is left today, /pro — activate PRO, /lang — change language, "
-            "/cancel — cancel."
+            "/brand — your colour and logo, /cancel — cancel."
         ),
         "pl": (
             "Jak korzystać:\n"
@@ -114,7 +119,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "3. W dowolnym czacie: @{bot} → swoje karuzele.\n\n"
             "Komendy: /styles — wszystkie szablony obrazkami, /history — moje karuzele, "
             "/limit — ile zostało na dziś, /pro — aktywuj PRO, /lang — zmień język, "
-            "/cancel — anuluj."
+            "/brand — własny kolor i logo, /cancel — anuluj."
         ),
     },
     "quota.free": {

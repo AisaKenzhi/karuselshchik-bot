@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
+from ..brand import LOGO_MAX_SHARE, brand_theme
 from ..fonts import font as load_font
 from ..textsplit import Deck, Slide
 from .text import draw_lines, fit, line_height, text_height, wrap
@@ -43,10 +44,13 @@ class CardRenderer:
         *,
         size: tuple[int, int] = (1080, 1350),
         handle: str = "@cardbot",
+        accent: tuple[int, int, int] | None = None,
+        logo: Path | str | None = None,
     ) -> None:
-        self.theme = theme
+        self.theme = brand_theme(theme, accent)
         self.size = size
         self.handle = handle if handle.startswith("@") else f"@{handle}"
+        self.logo = Path(logo) if logo is not None else None
         self.body_size: int | None = None
 
     # ---------------------------------------------------------------- утилиты
@@ -381,7 +385,31 @@ class CardRenderer:
                 fill=(bg[0], bg[1], bg[2], 220),
                 anchor="lm",
             )
+        self._draw_logo(image)
         return image
+
+    def _draw_logo(self, image: Image.Image) -> None:
+        """Логотип пользователя в правом нижнем углу: не больше 12% ширины."""
+        if self.logo is None:
+            return
+        try:
+            with Image.open(self.logo) as raw:
+                mark = raw.convert("RGBA")
+        except (OSError, ValueError):
+            return
+        max_side = int(self.width * LOGO_MAX_SHARE)
+        mark.thumbnail((max_side, max_side), Image.LANCZOS)
+        radius = max(8, min(mark.size) // 8)
+        corners = Image.new("L", mark.size, 0)
+        ImageDraw.Draw(corners).rounded_rectangle(
+            [0, 0, mark.size[0] - 1, mark.size[1] - 1], radius=radius, fill=255
+        )
+        mark.putalpha(ImageChops.multiply(mark.getchannel("A"), corners))
+        image.paste(
+            mark,
+            (self.width - MARGIN - mark.size[0], self.height - MARGIN - mark.size[1]),
+            mark,
+        )
 
     # ------------------------------------------------------------------- пачка
     def deck_body_size(self, deck: Deck) -> int | None:
@@ -471,8 +499,12 @@ def render_deck(
     size: tuple[int, int] = (1080, 1350),
     with_watermark: bool = True,
     cta: str | None = None,
+    accent: tuple[int, int, int] | None = None,
+    logo: Path | str | None = None,
 ) -> list[Path]:
-    renderer = CardRenderer(get_theme(theme), size=size, handle=handle)
+    renderer = CardRenderer(
+        get_theme(theme), size=size, handle=handle, accent=accent, logo=logo
+    )
     label = watermark_label(handle) if with_watermark else None
     return renderer.render_deck(deck, out_dir, watermark=label, cta=cta)
 
@@ -488,9 +520,13 @@ def render_slide(
     with_watermark: bool = True,
     cta: str | None = None,
     body_size: int | None = None,
+    accent: tuple[int, int, int] | None = None,
+    logo: Path | str | None = None,
 ) -> Path:
     """Одна карточка из готовой колоды: остальные файлы в `out_dir` не трогаются."""
-    renderer = CardRenderer(get_theme(theme), size=size, handle=handle)
+    renderer = CardRenderer(
+        get_theme(theme), size=size, handle=handle, accent=accent, logo=logo
+    )
     label = watermark_label(handle) if with_watermark else None
     return renderer.render_one(
         deck, out_dir, position, body_size=body_size, watermark=label, cta=cta
