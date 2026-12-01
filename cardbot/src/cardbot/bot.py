@@ -70,11 +70,13 @@ from .share import decode_share_text, encode_share_text
 from .sources import (
     SourceError,
     fetch_article,
+    fetch_cover,
     fetch_post,
     find_url,
     is_subtitle_file,
     is_telegram_post,
     parse_subtitles,
+    save_cover,
     words_to_text,
 )
 from .subscription import is_subscribed
@@ -1189,8 +1191,13 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
         status = await message.answer(
             "⏳ Читаю пост в Telegram…" if post else "⏳ Читаю статью по ссылке…"
         )
+        cover: Path | None = None
         try:
             text = await (fetch_post(url) if post else fetch_article(url))
+            if not post:
+                data = await fetch_cover(url)
+                if data:
+                    cover = save_cover(app.settings.data_dir / "covers", data)
         except SourceError as exc:
             await status.edit_text(
                 f"Ссылку не получилось прочитать: {exc}\n\n"
@@ -1201,6 +1208,8 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
             f"{'Пост прочитан' if post else 'Статья прочитана'}: "
             f"{len(text)} символов. Дальше — как с обычным текстом."
         )
+        await _accept_source_text(message, app, state, text, bot, cover=cover)
+        return
     await _accept_source_text(message, app, state, text, bot)
 
 
@@ -1238,7 +1247,12 @@ def _collect_album(message: Message, app: App, state: FSMContext, bot: Bot, grou
 
 
 async def _accept_source_text(
-    message: Message, app: App, state: FSMContext, text: str, bot: Bot | None = None
+    message: Message,
+    app: App,
+    state: FSMContext,
+    text: str,
+    bot: Bot | None = None,
+    cover: Path | None = None,
 ) -> None:
     lang = _lang(app, message.from_user)
     if len(text) < MIN_SHORT_CHARS:
@@ -1260,7 +1274,9 @@ async def _accept_source_text(
         return
     quota = app.quota.consume(quota_key(message))
     app.metrics.bump_day(MATERIAL)
-    await state.update_data(text=text, format=DEFAULT_FORMAT)
+    await state.update_data(
+        text=text, format=DEFAULT_FORMAT, cover=str(cover) if cover else None
+    )
     await state.set_state(Flow.theme)
     await message.answer(
         numbers_warning(text)
@@ -1597,6 +1613,15 @@ async def on_title_text(message: Message, app: App, state: FSMContext) -> None:
     await _render_carousel(message, app, state, message.from_user.id, data, title)
 
 
+def _cover_path(data: dict) -> Path | None:
+    """Фон обложки из данных шага; пропал файл — карусель соберётся без него."""
+    raw = data.get("cover")
+    if not raw:
+        return None
+    path = Path(str(raw))
+    return path if path.is_file() else None
+
+
 async def _render_carousel(
     message: Message,
     app: App,
@@ -1639,6 +1664,7 @@ async def _render_carousel(
                 title=title,
                 accent=app.brand.accent_text(user_id),
                 logo=app.brand.logo(user_id),
+                background=_cover_path(data),
             )
     except Overloaded:
         cleanup(out_dir)
@@ -1910,6 +1936,7 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
             body_size=layout.get("body_size"),
             accent=app.brand.accent_text(user_id),
             logo=app.brand.logo(user_id),
+            background=_cover_path(data),
         )
     except (OSError, ValueError) as exc:
         log.warning("redo failed: %s", exc)

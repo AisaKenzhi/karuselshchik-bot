@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import ipaddress
 import re
 import socket
@@ -16,10 +18,13 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
+from PIL import Image
 
 URL_RE = re.compile(r"https?://[^\s<>\"'«»]+")
 MIN_ARTICLE_CHARS = 300
 MAX_PAGE_BYTES = 2_000_000
+MAX_COVER_BYTES = 5_000_000
+COVER_STORE_PX = 1600
 DEFAULT_TIMEOUT = 15.0
 MAX_REDIRECTS = 3
 REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
@@ -350,6 +355,116 @@ async def fetch_article(
     """
     markup = await _fetch_html(url, timeout=timeout, max_bytes=max_bytes)
     return extract_article_text(markup)
+
+
+class _MetaParser(HTMLParser):
+    """Ищет og:image, затем twitter:image — как браузер при шаринге."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.og: str | None = None
+        self.twitter: str | None = None
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag.lower() != "meta":
+            return
+        props = {str(key).lower(): value or "" for key, value in attrs}
+        name = (props.get("property") or props.get("name") or "").strip().lower()
+        content = props.get("content", "").strip()
+        if not content:
+            return
+        if name == "og:image" and self.og is None:
+            self.og = content
+        elif name in {"twitter:image", "twitter:image:src"} and self.twitter is None:
+            self.twitter = content
+
+
+def extract_og_image(markup: str, base_url: str = "") -> str | None:
+    """Абсолютный адрес картинки для обложки или None."""
+    parser = _MetaParser()
+    try:
+        parser.feed(markup or "")
+        parser.close()
+    except Exception:  # noqa: BLE001 - битый HTML не должен ломать карусель
+        return None
+    link = parser.og or parser.twitter
+    if not link:
+        return None
+    if base_url:
+        link = urljoin(base_url, link)
+    parsed = urlparse(link)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return None
+    return link
+
+
+def _is_image(data: bytes) -> bool:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.verify()
+    except Exception:  # noqa: BLE001 - любой сбой Pillow = не картинка
+        return False
+    return True
+
+
+async def _download_image(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> bytes | None:
+    """Картинка по адресу: только image/*, до 5 МБ, публичный адрес."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        return None
+    try:
+        await _ensure_public(parsed.hostname)
+    except SourceError:
+        return None
+    client_timeout = aiohttp.ClientTimeout(total=timeout)
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; cardbot/0.1; +cover)"}
+    try:
+        async with aiohttp.ClientSession(timeout=client_timeout, headers=headers) as session:
+            response = await _follow(session, url)
+            try:
+                if response.status >= 400:
+                    return None
+                content_type = response.headers.get("Content-Type", "").lower()
+                if not content_type.startswith("image/"):
+                    return None
+                length = response.content_length
+                if length is not None and length > MAX_COVER_BYTES:
+                    return None
+                data = await response.content.read(MAX_COVER_BYTES + 1)
+            finally:
+                response.release()
+    except (aiohttp.ClientError, TimeoutError):
+        return None
+    if not data or len(data) > MAX_COVER_BYTES or not _is_image(data):
+        return None
+    return data
+
+
+async def fetch_cover(url: str, *, timeout: float = DEFAULT_TIMEOUT) -> bytes | None:
+    """Обложка статьи из og:image; любая проблема — None, карусель соберётся без неё."""
+    try:
+        markup = await _fetch_html(url, timeout=timeout)
+    except SourceError:
+        return None
+    link = extract_og_image(markup, url)
+    if not link:
+        return None
+    return await _download_image(link, timeout=timeout)
+
+
+def save_cover(directory: Path | str, data: bytes) -> Path:
+    """Перекодирует обложку в JPEG до 1600 px и кладёт в каталог под её хешем."""
+    try:
+        with Image.open(io.BytesIO(data)) as raw:
+            photo = raw.convert("RGB")
+    except Exception as exc:  # noqa: BLE001 - сюда попадают битые байты
+        raise SourceError("Обложка — не картинка.") from exc
+    photo.thumbnail((COVER_STORE_PX, COVER_STORE_PX), Image.LANCZOS)
+    target = Path(directory)
+    target.mkdir(parents=True, exist_ok=True)
+    path = target / f"{hashlib.sha1(data).hexdigest()[:16]}.jpg"
+    photo.save(path, "JPEG", quality=88, optimize=True)
+    return path
 
 
 def is_telegram_post(url: str) -> bool:

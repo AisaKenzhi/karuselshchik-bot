@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
@@ -46,11 +47,14 @@ class CardRenderer:
         handle: str = "@cardbot",
         accent: tuple[int, int, int] | None = None,
         logo: Path | str | None = None,
+        background: Path | str | None = None,
     ) -> None:
+        self.accent = accent
         self.theme = brand_theme(theme, accent)
         self.size = size
         self.handle = handle if handle.startswith("@") else f"@{handle}"
         self.logo = Path(logo) if logo is not None else None
+        self.background = Path(background) if background is not None else None
         self.body_size: int | None = None
 
     # ---------------------------------------------------------------- утилиты
@@ -73,6 +77,27 @@ class CardRenderer:
     def _page(self) -> tuple[Image.Image, ImageDraw.ImageDraw]:
         r, g, b = self.theme.bg
         image = Image.new("RGBA", self.size, (r, g, b, 255))
+        return image, ImageDraw.Draw(image, "RGBA")
+
+    def _photo_page(self) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+        """Фон-фото обложки: кадр заполняется целиком, сверху затемнение и градиент."""
+        with Image.open(self.background) as raw:
+            photo = raw.convert("RGB")
+        scale = max(self.width / photo.width, self.height / photo.height)
+        photo = photo.resize(
+            (round(photo.width * scale), round(photo.height * scale)), Image.LANCZOS
+        )
+        left = (photo.width - self.width) // 2
+        top = (photo.height - self.height) // 2
+        image = photo.crop((left, top, left + self.width, top + self.height)).convert(
+            "RGBA"
+        )
+        image.alpha_composite(Image.new("RGBA", self.size, (12, 12, 14, 150)))
+        shade = Image.new("RGBA", (1, self.height))
+        for y in range(self.height):
+            alpha = int(40 + 150 * (y / self.height) ** 2)
+            shade.putpixel((0, y), (8, 8, 10, alpha))
+        image.alpha_composite(shade.resize(self.size))
         return image, ImageDraw.Draw(image, "RGBA")
 
     def _glow(self, image: Image.Image, center: tuple[int, int], radius: int, alpha: int) -> None:
@@ -231,8 +256,26 @@ class CardRenderer:
 
     # ----------------------------------------------------------------- карточки
     def cover(self, slide: Slide) -> Image.Image:
-        image, draw = self._page()
-        self._decor(image, draw, "cover")
+        base = self.theme
+        if self.background is not None:
+            try:
+                image, draw = self._photo_page()
+            except (OSError, ValueError):
+                image, draw = self._page()
+                self._decor(image, draw, "cover")
+            else:
+                self.theme = brand_theme(
+                    replace(
+                        base,
+                        bg=(12, 12, 14),
+                        fg=(246, 246, 246),
+                        muted=(212, 212, 214),
+                    ),
+                    self.accent,
+                )
+        else:
+            image, draw = self._page()
+            self._decor(image, draw, "cover")
         self._kicker(draw, "карусель")
 
         title_font, lines = fit(
@@ -274,6 +317,7 @@ class CardRenderer:
             )
 
         self._footer(draw, slide)
+        self.theme = base
         return image
 
     def point(self, slide: Slide) -> Image.Image:
@@ -501,9 +545,15 @@ def render_deck(
     cta: str | None = None,
     accent: tuple[int, int, int] | None = None,
     logo: Path | str | None = None,
+    background: Path | str | None = None,
 ) -> list[Path]:
     renderer = CardRenderer(
-        get_theme(theme), size=size, handle=handle, accent=accent, logo=logo
+        get_theme(theme),
+        size=size,
+        handle=handle,
+        accent=accent,
+        logo=logo,
+        background=background,
     )
     label = watermark_label(handle) if with_watermark else None
     return renderer.render_deck(deck, out_dir, watermark=label, cta=cta)
@@ -522,10 +572,16 @@ def render_slide(
     body_size: int | None = None,
     accent: tuple[int, int, int] | None = None,
     logo: Path | str | None = None,
+    background: Path | str | None = None,
 ) -> Path:
     """Одна карточка из готовой колоды: остальные файлы в `out_dir` не трогаются."""
     renderer = CardRenderer(
-        get_theme(theme), size=size, handle=handle, accent=accent, logo=logo
+        get_theme(theme),
+        size=size,
+        handle=handle,
+        accent=accent,
+        logo=logo,
+        background=background,
     )
     label = watermark_label(handle) if with_watermark else None
     return renderer.render_one(

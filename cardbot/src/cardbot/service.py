@@ -62,6 +62,7 @@ def _cache_key(
     title: str | None = None,
     accent: str | None = None,
     logo: str = "",
+    background: str = "",
 ) -> str:
     payload = json.dumps(
         [
@@ -99,6 +100,7 @@ def build_carousel(
     title: str | None = None,
     accent: str | None = None,
     logo: Path | None = None,
+    background: Path | None = None,
 ) -> CarouselResult:
     deck = build_deck(
         text,
@@ -129,6 +131,7 @@ def build_carousel(
             title,
             accent,
             logo_signature(logo),
+            logo_signature(background),
         )
         target = cache_dir / key
         marker = target / ".ready"
@@ -155,6 +158,7 @@ def build_carousel(
         cta=cta,
         accent=parse_color(accent) if accent else None,
         logo=logo,
+        background=background,
     )
     if marker is not None:
         marker.write_text("1", encoding="utf-8")
