@@ -9,7 +9,7 @@ from cardbot.export import users_csv
 from cardbot.payments import Payments
 from cardbot.quota import QuotaStore
 
-NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
+NOW = datetime.now(UTC)
 
 
 def _app(tmp_path):
