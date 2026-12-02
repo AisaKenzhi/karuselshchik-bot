@@ -30,9 +30,19 @@ HINT_GAP = timedelta(hours=72)
 
 
 def _plural(count: int, one: str, few: str, many: str) -> str:
-    if count % 10 == 1 and count % 100 != 11:
+    """Русское склонение: 1 карусель, 2 карусели, 5 каруселей, 11 каруселей.
+
+    Это правило языка, а не частный случай: форму «одна» берут числа с последней
+    цифрой 1, кроме 11; форму «две» — с последней цифрой 2–4, кроме 12–14;
+    всё остальное — «пять».
+    """
+    tail = abs(int(count)) % 100
+    if 11 <= tail <= 14:
+        return many
+    last = tail % 10
+    if last == 1:
         return one
-    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
+    if 2 <= last <= 4:
         return few
     return many
 
