@@ -29,6 +29,7 @@ from .nudges import Nudges
 from .payments import Payments
 from .quota import QuotaStore
 from .referral import Referrals
+from .spam import SpamGuard
 from .textsplit import Deck, build_deck
 
 CIRCLE_ACCENT = "#B6FF3C"
@@ -261,6 +262,7 @@ class App:
     audit: AuditLog | None = None
     errors: ErrorLog = field(default_factory=ErrorLog)
     broadcast: Broadcast = field(default_factory=Broadcast)
+    spam: SpamGuard = field(default_factory=SpamGuard)
     flags: Flags | None = None
     brand_store: BrandStore | None = None
     nudges_store: Nudges | None = None

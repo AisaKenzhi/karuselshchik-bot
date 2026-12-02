@@ -245,3 +245,27 @@ def test_two_thoughts_get_an_honest_reason(app):
 
     assert "символов" not in callback.message.texts[-1]
     assert "предложени" in callback.message.texts[-1]
+
+
+def test_fifth_identical_note_gets_soft_duplicate_warning(app):
+    import asyncio
+
+    warnings = 0
+    for attempt in range(1, 6):
+        message, state = FakeMessage(), FakeState()
+        asyncio.run(_accept_source_text(message, app, state, "одна и та же заметка " + "х" * 170))
+        if any("Похоже на дубль" in text for text in message.sent):
+            warnings += 1
+        assert state.state == Flow.theme.state, f"попытка {attempt} должна дойти до шаблонов"
+    assert warnings == 1
+
+
+def test_rude_note_gets_one_polite_warning_and_still_proceeds(app):
+    import asyncio
+
+    message, state = FakeMessage(), FakeState()
+    text = "ты дурак, но вот заметка " + "y" * 170
+    asyncio.run(_accept_source_text(message, app, state, text))
+
+    assert any("без грубости" in sent for sent in message.sent)
+    assert state.state == Flow.theme.state

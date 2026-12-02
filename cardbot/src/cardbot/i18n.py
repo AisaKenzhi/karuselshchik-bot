@@ -345,6 +345,25 @@ STRINGS: dict[str, dict[str, str]] = {
             "/forget od razu usuwa wszystko osobiste, /mydata wysyła kopię plikiem."
         ),
     },
+    "spam.duplicate": {
+        "ru": (
+            "Похоже на дубль: это же сообщение уже приходило несколько раз. "
+            "Соберу карусель, но дальше лучше присылать новую заметку."
+        ),
+        "en": (
+            "Looks like a duplicate: this message already came in a few times. "
+            "I'll build the carousel, but next time send a new note."
+        ),
+        "pl": (
+            "To wygląda na duplikat: ta wiadomość już kilka razy przychodziła. "
+            "Zrobię karuzelę, ale następnym razem wyślij nową notatkę."
+        ),
+    },
+    "spam.rude": {
+        "ru": "Давай без грубости — так дело пойдёт быстрее. Карусель собираю.",
+        "en": "Let's keep it civil — things go faster that way. Building the carousel.",
+        "pl": "Bez obraźliwych słów — tak idzie szybciej. Robię karuzelę.",
+    },
     "mydata.caption": {
         "ru": (
             "📄 Копия твоих данных файлом: профиль, действия по дням, карусели, "

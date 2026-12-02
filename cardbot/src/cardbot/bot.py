@@ -1403,6 +1403,11 @@ async def _accept_source_text(
             t(lang, "too_long", chars=len(text), max=MAX_SOURCE_CHARS)
         )
         return
+    if not demo:
+        guard = getattr(app, "spam", None)
+        reason = guard.check(user.id, text) if guard is not None else None
+        if reason:
+            await message.answer(t(lang, f"spam.{reason}"))
     if bot is not None and not await _require_subscription(message, app, bot, user=user):
         return
     quota_id = message.chat.id if in_group(message) else user.id
