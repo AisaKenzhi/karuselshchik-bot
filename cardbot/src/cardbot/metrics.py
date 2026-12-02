@@ -43,11 +43,33 @@ CREATE TABLE IF NOT EXISTS daily (
     value INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, name)
 );
+CREATE TABLE IF NOT EXISTS timings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    day TEXT NOT NULL,
+    ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS timings_day ON timings (day, kind);
 """
+
+# Человеческие названия замеряемых операций для админки.
+KINDS: dict[str, str] = {
+    "render": "рендер карусели",
+    "circle": "кружок с субтитрами",
+    "source": "загрузка статьи",
+    "transcribe": "распознавание речи",
+}
 
 
 def today(now: datetime | None = None) -> str:
     return (now or datetime.now(UTC)).strftime("%Y-%m-%d")
+
+
+def _percentile(values: list[int], share: int) -> int:
+    """Ближайший ранг: p50 для 4 замеров — второй, p95 — последний."""
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, (len(ordered) * share + 99) // 100 - 1))
+    return ordered[index]
 
 
 def funnel_report(counts: dict[str, int]) -> list[str]:
@@ -111,6 +133,35 @@ class Metrics:
                 "SELECT value FROM daily WHERE day = ? AND name = ?", (stamp, name)
             ).fetchone()
         return int(row["value"])
+
+    def timing(self, kind: str, ms: float, *, day: str | None = None) -> None:
+        """Запоминает длительность операции — для экрана «Скорость»."""
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO timings (kind, day, ms) VALUES (?, ?, ?)",
+                (kind, day or today(), int(ms)),
+            )
+
+    def speeds(self, days: int = 7, *, now: datetime | None = None) -> dict[str, dict]:
+        """По каждому виду операции за `days` дней: сколько, p50, p95, максимум."""
+        moment = now or datetime.now(UTC)
+        since = (moment - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT kind, ms FROM timings WHERE day >= ? ORDER BY kind, ms", (since,)
+            ).fetchall()
+        grouped: dict[str, list[int]] = {}
+        for row in rows:
+            grouped.setdefault(str(row["kind"]), []).append(int(row["ms"]))
+        result: dict[str, dict] = {}
+        for kind, values in grouped.items():
+            result[kind] = {
+                "count": len(values),
+                "p50": _percentile(values, 50),
+                "p95": _percentile(values, 95),
+                "max": values[-1],
+            }
+        return result
 
     def daily(self, day: str | None = None) -> dict[str, int]:
         stamp = day or today()

@@ -133,8 +133,30 @@ def overview(app: App) -> Screen:
         (Button("📜 Журнал действий", "adm:audit"), Button("🐞 Ошибки", "adm:errors")),
         (Button("📣 Рассылка", "adm:bc"), Button("🚩 Флаги", "adm:flags")),
         (Button("🏆 Приглашения", "adm:invites"), Button("⚙️ Система", "adm:system")),
-        (Button(REFRESH, "adm:overview"),),
+        (Button("⏱ Скорость", "adm:speed"), Button(REFRESH, "adm:overview")),
     )
+    return Screen("\n".join(lines), rows)
+
+
+def speed(app: App) -> Screen:
+    """p50/p95 по операциям за 7 дней — те же цифры, что в логах замеров."""
+    from .metrics import KINDS
+
+    data = app.metrics.speeds(7)
+    lines = [
+        "⏱ Скорость за 7 дней",
+        "p50 — обычный случай, p95 — когда всё идёт медленно.",
+        "",
+    ]
+    if not data:
+        lines.append("Замеров пока нет.")
+    for kind, stats in sorted(data.items()):
+        title = KINDS.get(kind, kind)
+        lines.append(
+            f"· {title}: {stats['count']} шт · p50 {stats['p50']} мс · "
+            f"p95 {stats['p95']} мс · макс {stats['max']} мс"
+        )
+    rows = ((Button(REFRESH, "adm:speed"), Button(BACK, "adm:overview")),)
     return Screen("\n".join(lines), rows)
 
 

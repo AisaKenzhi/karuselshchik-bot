@@ -121,6 +121,19 @@ def test_comp_gives_three_days_pro_and_resets_the_day(app):
     assert app.audit.recent(1)[0].action == "comp"
 
 
+def test_speed_screen_shows_p50_and_p95(app):
+    for ms in (120, 140, 400):
+        app.metrics.timing("render", ms)
+
+    screen, note = admin_screen(app, ["adm", "speed"])
+
+    assert note is None
+    assert "рендер карусели" in screen.text
+    assert "p50 140 мс" in screen.text
+    assert "p95 400 мс" in screen.text
+    assert "adm:speed" in _buttons(screen)
+
+
 def test_forget_asks_first_and_erases_only_after_yes(app):
     app.quota.consume(10)
 

@@ -58,6 +58,32 @@ def test_metrics_count_and_format(tmp_path):
     assert "Оплат: 4" in text
 
 
+def test_metrics_speeds_are_p50_and_p95(tmp_path):
+    metrics = Metrics(tmp_path / "bot.db")
+    for ms in (100, 200, 300, 400):
+        metrics.timing("render", ms)
+    metrics.timing("render", 5000)
+
+    stats = metrics.speeds(7)["render"]
+
+    assert stats["count"] == 5
+    assert stats["p50"] == 300
+    assert stats["p95"] == 5000
+    assert stats["max"] == 5000
+
+
+def test_metrics_speeds_ignore_old_days_and_other_kinds(tmp_path):
+    metrics = Metrics(tmp_path / "bot.db")
+    metrics.timing("render", 100, day="2020-01-01")
+    metrics.timing("render", 200)
+    metrics.timing("circle", 900)
+
+    data = metrics.speeds(7)
+
+    assert data["render"] == {"count": 1, "p50": 200, "p95": 200, "max": 200}
+    assert data["circle"]["count"] == 1
+
+
 def test_healthcheck_reports_missing_and_broken_data(tmp_path):
     assert check(tmp_path / "nope")
     assert check(tmp_path)

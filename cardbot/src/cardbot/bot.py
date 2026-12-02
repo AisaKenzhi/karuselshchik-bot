@@ -10,7 +10,9 @@ import logging
 import secrets
 import shutil
 import sqlite3
+import time
 import zipfile
+from collections.abc import Awaitable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -585,6 +587,8 @@ def admin_screen(
         return admin.funnel(app), None
     if section == "retention":
         return admin.retention(app), None
+    if section == "speed":
+        return admin.speed(app), None
     if section == "invites":
         return admin.invites(app), None
     if section == "audit":
@@ -1248,6 +1252,15 @@ async def on_ref_menu(callback: CallbackQuery, app: App) -> None:
 
 
 @router.message(Flow.text, F.text | F.caption)
+async def _timed_source(app: App, fetch: Awaitable[str]) -> str:
+    """Загрузка статьи со замером — цифры попадают на экран «Скорость»."""
+    started = time.perf_counter()
+    try:
+        return await fetch
+    finally:
+        app.metrics.timing("source", (time.perf_counter() - started) * 1000)
+
+
 async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
     group = getattr(message, "media_group_id", None)
     if group:
@@ -1264,7 +1277,7 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
         )
         cover: Path | None = None
         try:
-            text = await (fetch_post(url) if post else fetch_article(url))
+            text = await _timed_source(app, fetch_post(url) if post else fetch_article(url))
             if not post:
                 data = await fetch_cover(url)
                 if data:
@@ -1853,6 +1866,7 @@ async def _render_carousel(
     out_dir = app.library_dir / str(user_id) / secrets.token_hex(8)
     try:
         async with app.guard.heavy(user_id):
+            started = time.perf_counter()
             result = await asyncio.to_thread(
                 build_carousel,
                 text,
@@ -1870,6 +1884,7 @@ async def _render_carousel(
                 logo=app.brand.logo(user_id),
                 background=_cover_path(data),
             )
+            app.metrics.timing("render", (time.perf_counter() - started) * 1000)
     except Overloaded:
         cleanup(out_dir)
         await message.answer(
@@ -1973,6 +1988,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
                 await _refuse_quota(message, quota, app)
                 return
             await status.edit_text("🎧 Распознаю речь…")
+            started = time.perf_counter()
             result = await asyncio.to_thread(
                 build_circle,
                 source,
@@ -1985,6 +2001,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
                 max_seconds=app.settings.max_circle_seconds,
                 work_dir=app.settings.work_dir,
             )
+            app.metrics.timing("circle", (time.perf_counter() - started) * 1000)
     except Overloaded as exc:
         cleanup(work)
         await status.edit_text(
