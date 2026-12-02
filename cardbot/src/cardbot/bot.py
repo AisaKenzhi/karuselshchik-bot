@@ -583,6 +583,8 @@ def admin_screen(
         return admin.funnel(app), None
     if section == "retention":
         return admin.retention(app), None
+    if section == "invites":
+        return admin.invites(app), None
     if section == "audit":
         return admin.audit(app), None
     if section == "flag":
@@ -1782,6 +1784,25 @@ def _cover_path(data: dict) -> Path | None:
     return path if path.is_file() else None
 
 
+async def _thank_inviter(message: Message, app: App, user_id: int) -> None:
+    """Три активных друга — PRO на месяц пригласившему; сообщаем ему, если получилось."""
+    try:
+        owner = app.reward_inviter(user_id)
+    except Exception as exc:  # noqa: BLE001 - бонус не должен ломать выдачу карусели
+        log.warning("invite bonus failed: %s", exc)
+        return
+    if owner is None:
+        return
+    try:
+        await message.bot.send_message(
+            owner,
+            "🎉 Три друга, которых ты пригласил, уже делают карусели — "
+            "дал тебе PRO на месяц бесплатно. Спасибо!",
+        )
+    except Exception as exc:  # noqa: BLE001 - пользователь мог заблокировать бота
+        log.info("invite bonus message not sent: %s", exc)
+
+
 async def _render_carousel(
     message: Message,
     app: App,
@@ -1869,6 +1890,7 @@ async def _render_carousel(
     app.metrics.bump(CAROUSEL)
     app.metrics.bump_day(RENDERED)
     app.metrics.bump_day(metric_rendered(cta_variant(user_id)))
+    await _thank_inviter(message, app, user_id)
     await message.answer(
         f"Готово: {len(result.paths)} карточек {size_label(size)}, шаблон «{THEMES[theme].name}».\n"
         f"{_quota_line(quota)}\n\n"

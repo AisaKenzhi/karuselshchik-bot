@@ -26,7 +26,7 @@ from .metrics import (
     funnel_report,
 )
 from .quota import PRO
-from .service import App
+from .service import BONUS_DAYS, BONUS_INVITES, App
 
 USERS_PER_PAGE = 8
 BACK = "⬅️ В меню"
@@ -132,8 +132,31 @@ def overview(app: App) -> Screen:
         (Button("📈 Воронка", "adm:funnel"), Button("📉 Удержание", "adm:retention")),
         (Button("📜 Журнал действий", "adm:audit"), Button("🐞 Ошибки", "adm:errors")),
         (Button("📣 Рассылка", "adm:bc"), Button("🚩 Флаги", "adm:flags")),
-        (Button("⚙️ Система", "adm:system"), Button(REFRESH, "adm:overview")),
+        (Button("🏆 Приглашения", "adm:invites"), Button("⚙️ Система", "adm:system")),
+        (Button(REFRESH, "adm:overview"),),
     )
+    return Screen("\n".join(lines), rows)
+
+
+def invites(app: App) -> Screen:
+    """Лидерборд приглашений: кто привёл больше, и кому уже выдан бонус."""
+    top = app.referrals.top(10)
+    lines = [
+        "🏆 Приглашения",
+        f"Бонус: {BONUS_INVITES} активных друга — PRO на {BONUS_DAYS} дней, "
+        "один раз на аккаунт.",
+        "Активный — тот, у кого есть хотя бы одна собранная карусель.",
+        "",
+    ]
+    if not top:
+        lines.append("Пока никто никого не пригласил.")
+    for place, (owner_id, count) in enumerate(top, start=1):
+        nick = app.quota.username(owner_id)
+        name = f"@{nick}" if nick else str(owner_id)
+        active = app.confirmed_invites(owner_id)
+        bonus = "есть" if app.referrals.bonus(owner_id) else "нет"
+        lines.append(f"{place}. {name} — {count} активировали, активных {active} · бонус {bonus}")
+    rows = ((Button(REFRESH, "adm:invites"), Button(BACK, "adm:overview")),)
     return Screen("\n".join(lines), rows)
 
 

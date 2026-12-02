@@ -32,6 +32,9 @@ from .textsplit import Deck, build_deck
 
 CIRCLE_ACCENT = "#B6FF3C"
 
+BONUS_INVITES = 3
+BONUS_DAYS = 30
+
 
 @dataclass(frozen=True)
 class CarouselResult:
@@ -279,6 +282,31 @@ class App:
     def library_dir(self) -> Path:
         """Карусели, которые пользователь может забрать позже."""
         return self.settings.library_dir
+
+    def confirmed_invites(self, owner_id: int) -> int:
+        """Приглашённые, которые реально пользуются: у них есть карусель."""
+        return sum(
+            1
+            for user_id in self.referrals.activated_ids(owner_id)
+            if self.library.count(user_id) > 0
+        )
+
+    def reward_inviter(self, user_id: int) -> int | None:
+        """Три активных друга — месяц PRO пригласившему, один раз на аккаунт."""
+        owner = self.referrals.inviter_of(user_id)
+        if owner is None or self.referrals.bonus(owner) is not None:
+            return None
+        invites = self.confirmed_invites(owner)
+        if invites < BONUS_INVITES:
+            return None
+        if not self.referrals.mark_bonus(owner, invites):
+            return None
+        self.quota.extend_pro(owner, BONUS_DAYS)
+        if self.audit is not None:
+            self.audit.record(
+                0, "invite_bonus", owner, f"{invites} приглашений, +{BONUS_DAYS} дней"
+            )
+        return owner
 
     def forget_user(self, user_id: int) -> None:
         """Стирает всё личное: квоты, карусели с диска, коды и платежи."""

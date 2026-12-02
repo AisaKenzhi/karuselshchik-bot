@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS referral_codes (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_referral_owner ON referral_codes(owner_id, used_at);
+CREATE TABLE IF NOT EXISTS referral_bonus (
+    owner_id INTEGER PRIMARY KEY,
+    invites INTEGER NOT NULL,
+    granted_at TEXT NOT NULL
+);
 """
 
 
@@ -124,6 +129,59 @@ class Referrals:
                 (owner_id,),
             ).fetchone()
         return int(row["n"])
+
+    def activated_ids(self, owner_id: int) -> list[int]:
+        """Кто активировал коды этого пользователя."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT used_by FROM referral_codes "
+                "WHERE owner_id = ? AND used_by IS NOT NULL",
+                (owner_id,),
+            ).fetchall()
+        return [int(row["used_by"]) for row in rows]
+
+    def inviter_of(self, user_id: int) -> int | None:
+        """Чей код активировал пользователь; None — он пришёл сам."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT owner_id FROM referral_codes WHERE used_by = ? "
+                "ORDER BY used_at DESC LIMIT 1",
+                (user_id,),
+            ).fetchone()
+        return int(row["owner_id"]) if row else None
+
+    def top(self, limit: int = 10) -> list[tuple[int, int]]:
+        """Лидерборд: владелец и сколько его кодов активировали."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT owner_id, COUNT(*) AS n FROM referral_codes "
+                "WHERE used_by IS NOT NULL GROUP BY owner_id "
+                "ORDER BY n DESC, owner_id ASC LIMIT ?",
+                (max(1, limit),),
+            ).fetchall()
+        return [(int(row["owner_id"]), int(row["n"])) for row in rows]
+
+    def bonus(self, owner_id: int) -> str | None:
+        """Когда выдан бонус за приглашения; None — ещё не выдавали."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT granted_at FROM referral_bonus WHERE owner_id = ?",
+                (owner_id,),
+            ).fetchone()
+        return str(row["granted_at"]) if row else None
+
+    def mark_bonus(
+        self, owner_id: int, invites: int, *, now: datetime | None = None
+    ) -> bool:
+        """Записывает бонус ровно один раз на аккаунт; True — записали сейчас."""
+        moment = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO referral_bonus(owner_id, invites, granted_at) "
+                "VALUES (?, ?, ?)",
+                (owner_id, max(0, invites), moment),
+            )
+            return cursor.rowcount == 1
 
     def stats(self) -> tuple[int, int]:
         """Всего выданных кодов и сколько из них активировали."""
