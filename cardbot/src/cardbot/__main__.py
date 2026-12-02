@@ -14,6 +14,7 @@ from .bot import on_bot_error, router
 from .config import Settings
 from .limits import RetryingSession, single_instance
 from .logging_setup import setup_logging
+from .nudges import run_nudges
 from .reminders import run_reminders
 from .retention import run_retention
 from .service import App
@@ -72,6 +73,7 @@ async def run() -> None:
         reminders = asyncio.create_task(
             run_reminders(bot, app, age_hours=settings.reminder_hours)
         )
+        nudges = asyncio.create_task(run_nudges(bot, app))
         backups = asyncio.create_task(
             run_backups(
                 settings.db_path, settings.data_dir / "backups", keep=settings.backup_keep
@@ -82,6 +84,7 @@ async def run() -> None:
         await dispatcher.start_polling(bot, app=app)
     finally:
         reminders.cancel()
+        nudges.cancel()
         backups.cancel()
         retention.cancel()
         if warm is not None:

@@ -25,6 +25,7 @@ from .library import Library
 from .limits import Guard
 from .metrics import Metrics
 from .migrations import upgrade as upgrade_schema
+from .nudges import Nudges
 from .payments import Payments
 from .quota import QuotaStore
 from .referral import Referrals
@@ -262,6 +263,7 @@ class App:
     broadcast: Broadcast = field(default_factory=Broadcast)
     flags: Flags | None = None
     brand_store: BrandStore | None = None
+    nudges_store: Nudges | None = None
     guard: Guard = field(default_factory=Guard)
     extra: dict = field(default_factory=dict)
 
@@ -277,6 +279,13 @@ class App:
                 self.settings.db_path, self.settings.data_dir / "brand"
             )
         return self.brand_store
+
+    @property
+    def nudges(self) -> Nudges:
+        """Отметки сводок и подсказок; создаётся по требованию."""
+        if self.nudges_store is None:
+            self.nudges_store = Nudges(self.settings.db_path)
+        return self.nudges_store
 
     @property
     def library_dir(self) -> Path:

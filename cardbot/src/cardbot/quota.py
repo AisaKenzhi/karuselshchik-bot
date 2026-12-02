@@ -371,6 +371,18 @@ class QuotaStore:
             ).fetchone()
         return int(row["used"]) if row else 0
 
+    def week_usage(self, user_id: int, days: int = 7, *, now: datetime | None = None) -> int:
+        """Сколько каруселей сделано за последние `days` дней (включая сегодня)."""
+        moment = now or datetime.now(UTC)
+        since = (moment - timedelta(days=max(1, days) - 1)).date().isoformat()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(used), 0) AS n FROM usage "
+                "WHERE user_id = ? AND day >= ?",
+                (user_id, since),
+            ).fetchone()
+        return int(row["n"])
+
     def peek(self, user_id: int, now: datetime | None = None) -> Quota:
         plan = self.plan(user_id)
         limit = self.limit_for(plan)
