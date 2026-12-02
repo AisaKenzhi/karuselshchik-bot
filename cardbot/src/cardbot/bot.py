@@ -22,6 +22,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
+    BufferedInputFile,
     CallbackQuery,
     ErrorEvent,
     FSInputFile,
@@ -49,6 +50,7 @@ from .circle.transcribe import TranscriberUnavailable
 from .export import users_csv
 from .factcheck import numbers_warning
 from .flags import KNOWN
+from .gdpr import export_json, export_name
 from .i18n import LANGUAGES, detect, normalize, t
 from .inline import build_inline_results, build_text_results
 from .limits import Overloaded
@@ -825,6 +827,20 @@ async def on_forget(message: Message, app: App) -> None:
 async def on_privacy(message: Message, app: App) -> None:
     lang = _lang(app, message.from_user)
     await message.answer(t(lang, "privacy.body"))
+
+
+@router.message(Command("mydata"))
+async def on_mydata(message: Message, app: App) -> None:
+    """Отдаёт человеку всё, что о нём хранится, одним JSON-файлом."""
+    lang = _lang(app, message.from_user)
+    try:
+        payload = export_json(app, message.from_user.id).encode("utf-8")
+    except Exception:  # noqa: BLE001 — битый файл не должен ронять хендлер
+        log.exception("mydata: не удалось собрать выгрузку для %s", message.from_user.id)
+        await message.answer(t(lang, "mydata.failed"))
+        return
+    document = BufferedInputFile(payload, filename=export_name(message.from_user.id))
+    await message.answer_document(document, caption=t(lang, "mydata.caption"))
 
 
 @router.message(Command("help"))

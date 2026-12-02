@@ -383,6 +383,15 @@ class QuotaStore:
             ).fetchone()
         return int(row["n"])
 
+    def usage_rows(self, user_id: int) -> list[tuple[str, int]]:
+        """История действий по дням, новые сверху — для экспорта данных."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT day, used FROM usage WHERE user_id = ? ORDER BY day DESC",
+                (user_id,),
+            ).fetchall()
+        return [(str(row["day"]), int(row["used"])) for row in rows]
+
     def peek(self, user_id: int, now: datetime | None = None) -> Quota:
         plan = self.plan(user_id)
         limit = self.limit_for(plan)

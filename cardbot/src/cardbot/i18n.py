@@ -99,7 +99,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "3. В любом чате: @{bot} → свои карусели.\n\n"
             "Команды: /styles — все шаблоны картинками, /history — мои карусели, "
             "/limit — остаток на сегодня, /pro — активировать PRO, /lang — сменить язык, "
-            "/brand — свой цвет и логотип, /cancel — отмена."
+            "/brand — свой цвет и логотип, /privacy — что я храню, /mydata — копия "
+            "твоих данных файлом, /cancel — отмена."
         ),
         "en": (
             "How to use:\n"
@@ -109,7 +110,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "3. In any chat: @{bot} → your carousels.\n\n"
             "Commands: /styles — all templates as pictures, /history — your carousels, "
             "/limit — what is left today, /pro — activate PRO, /lang — change language, "
-            "/brand — your colour and logo, /cancel — cancel."
+            "/brand — your colour and logo, /privacy — what I keep, /mydata — a copy "
+            "of your data as a file, /cancel — cancel."
         ),
         "pl": (
             "Jak korzystać:\n"
@@ -119,7 +121,8 @@ STRINGS: dict[str, dict[str, str]] = {
             "3. W dowolnym czacie: @{bot} → swoje karuzele.\n\n"
             "Komendy: /styles — wszystkie szablony obrazkami, /history — moje karuzele, "
             "/limit — ile zostało na dziś, /pro — aktywuj PRO, /lang — zmień język, "
-            "/brand — własny kolor i logo, /cancel — anuluj."
+            "/brand — własny kolor i logo, /privacy — co przechowuję, /mydata — kopia "
+            "twoich danych plikiem, /cancel — anuluj."
         ),
     },
     "quota.free": {
@@ -324,7 +327,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "каруселей (картинки и file_id), реферальные коды и номера чеков, язык "
             "интерфейса. Тексты заметок и голосовые не сохраняю: обработал и забыл.\n"
             "Чего не делаю: не передаю данные третьим лицам, не читаю чужие чаты.\n"
-            "/forget удаляет всё личное сразу."
+            "/forget удаляет всё личное сразу, /mydata присылает копию файлом."
         ),
         "en": (
             "What I store: your id, plan, daily action counter, up to 20 recent "
@@ -339,8 +342,27 @@ STRINGS: dict[str, dict[str, str]] = {
             "karuzel (obrazki i file_id), kody poleceń i numery paragonów, język "
             "interfejsu. Nie zapisuję tekstów notatek ani głosówek: przetworzone i zapomniane.\n"
             "Czego nie robię: nie przekazuję danych osobom trzecim, nie czytam cudzych czatów.\n"
-            "/forget od razu usuwa wszystko osobiste."
+            "/forget od razu usuwa wszystko osobiste, /mydata wysyła kopię plikiem."
         ),
+    },
+    "mydata.caption": {
+        "ru": (
+            "📄 Копия твоих данных файлом: профиль, действия по дням, карусели, "
+            "платежи и реферальные итоги. Чужих данных в файле нет."
+        ),
+        "en": (
+            "📄 A copy of your data: profile, daily actions, carousels, payments "
+            "and referral totals. No one else's data is in the file."
+        ),
+        "pl": (
+            "📄 Kopia twoich danych: profil, dzienne akcje, karuzele, płatności "
+            "i wyniki poleceń. W pliku nie ma cudzych danych."
+        ),
+    },
+    "mydata.failed": {
+        "ru": "Не смог собрать файл. Попробуй ещё раз чуть позже.",
+        "en": "Could not build the file. Please try again a bit later.",
+        "pl": "Nie udało się zbudować pliku. Spróbuj ponownie później.",
     },
 }
 

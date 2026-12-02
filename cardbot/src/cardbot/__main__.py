@@ -29,6 +29,7 @@ COMMANDS = [
     BotCommand(command="styles", description="Шаблоны картинками"),
     BotCommand(command="cancel", description="Отменить"),
     BotCommand(command="privacy", description="Что бот хранит"),
+    BotCommand(command="mydata", description="Выгрузить мои данные файлом"),
     BotCommand(command="help", description="Как пользоваться"),
 ]
 

@@ -135,6 +135,25 @@ class Payments:
             ).fetchone()
         return int(row["n"])
 
+    def for_user(self, user_id: int) -> list[Receipt]:
+        """Все чеки пользователя, новые сверху — для экспорта данных."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM payments WHERE user_id = ? "
+                "ORDER BY created_at DESC, rowid DESC",
+                (user_id,),
+            ).fetchall()
+        return [
+            Receipt(
+                charge_id=str(row["charge_id"]),
+                user_id=int(row["user_id"]),
+                stars=int(row["stars"]),
+                days=int(row["days"]),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
+
     def recent(self, limit: int = 5) -> list[Receipt]:
         """Последние чеки, новые сверху — для админ-панели."""
         with self._connect() as conn:
