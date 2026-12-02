@@ -20,6 +20,7 @@ PAID = "paid"
 
 # Воронка: от захода до готовой карусели. Порядок важен — первый шаг база.
 START = "start"
+DEMO = "demo"
 MATERIAL = "material"
 THEME = "theme"
 RENDERED = "rendered"

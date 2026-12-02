@@ -55,6 +55,7 @@ from .limits import Overloaded
 from .metrics import (
     CAROUSEL,
     CIRCLE,
+    DEMO,
     ERROR,
     MATERIAL,
     QUOTA_REFUSED,
@@ -396,15 +397,18 @@ def _queue_hint(exc: Overloaded) -> str:
     return f" Сейчас ждут: {exc.waiting}." if exc.waiting else ""
 
 
-async def _require_subscription(message: Message, app: App, bot: Bot) -> bool:
+async def _require_subscription(
+    message: Message, app: App, bot: Bot, user=None
+) -> bool:
     """True — можно генерировать; False — уже объяснил, куда подписаться."""
     channel = app.settings.required_channel
-    user_id = message.from_user.id
+    user = user or message.from_user
+    user_id = user.id
     if not channel or app.quota.plan(user_id) == "pro":
         return True
     if await is_subscribed(bot, channel, user_id) is not False:
         return True
-    lang = _lang(app, message.from_user)
+    lang = _lang(app, user)
     builder = InlineKeyboardBuilder()
     builder.row(
         InlineKeyboardButton(text=t(lang, "sub.button"), url=f"https://t.me/{channel}")
@@ -430,6 +434,36 @@ async def on_sub_check(callback: CallbackQuery, app: App, bot: Bot) -> None:
     await callback.message.answer(
         t(lang, "sub.ok"),
         reply_markup=menu_keyboard(app, callback.from_user.id, lang),
+    )
+
+
+DEMO_TEXT = (
+    "Пять правил карусели, которую дочитывают до конца\n\n"
+    "Первое правило — первый слайд обещает конкретную пользу, а не знакомит с автором. "
+    "Второе — одна мысль на карточку, иначе читатель теряет нить. "
+    "Третье — текст на карточке читается за три секунды, остальное уходит в подпись. "
+    "Четвёртое — последняя карточка зовёт сделать одно простое действие. "
+    "Пятое — вся карусель умещается в десять слайдов: длиннее дочитывают единицы."
+)
+
+DEMO_BUTTON = "👀 Сделать пример"
+
+
+def onboarding_keyboard(
+    app: App, user_id: int | None = None, lang: str | None = None
+) -> InlineKeyboardMarkup:
+    """Меню первого запуска с демо сверху: один тап — готовая карусель."""
+    builder = InlineKeyboardBuilder.from_markup(menu_keyboard(app, user_id, lang))
+    builder.row(InlineKeyboardButton(text=DEMO_BUTTON, callback_data="demo:run"))
+    return builder.as_markup()
+
+
+@router.callback_query(F.data == "demo:run")
+async def on_demo(callback: CallbackQuery, app: App, state: FSMContext, bot: Bot) -> None:
+    await callback.answer()
+    await state.clear()
+    await _accept_source_text(
+        callback.message, app, state, DEMO_TEXT, bot, demo=True, user=callback.from_user
     )
 
 
@@ -477,18 +511,34 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         )
         return
     lang = _lang(app, message.from_user)
-    if app.languages is not None and app.languages.get(message.from_user.id) is None:
+    first_time = (
+        app.languages is not None
+        and app.languages.get(message.from_user.id) is None
+    )
+    if first_time:
         app.languages.set(message.from_user.id, lang)
     quota = app.quota.peek(message.from_user.id)
     admin_line = (
         t(lang, "start.admin") if admin.is_admin(app, message.from_user.id) else ""
     )
+    demo_line = (
+        "\n\nПервым делом можно посмотреть, как это выглядит: один тап — "
+        "готовая карусель на примере, лимит не тратится."
+        if first_time
+        else ""
+    )
+    markup = (
+        onboarding_keyboard(app, message.from_user.id, lang)
+        if first_time
+        else menu_keyboard(app, message.from_user.id, lang)
+    )
     await message.answer(
         f"{t(lang, 'start.body', themes=len(THEMES))}\n\n"
         f"{_quota_line(quota, lang=lang)}\n"
         f"{_subscription_line(app, lang)}"
-        f"{admin_line}",
-        reply_markup=menu_keyboard(app, message.from_user.id, lang),
+        f"{admin_line}"
+        f"{demo_line}",
+        reply_markup=markup,
     )
 
 
@@ -1317,8 +1367,11 @@ async def _accept_source_text(
     text: str,
     bot: Bot | None = None,
     cover: Path | None = None,
+    demo: bool = False,
+    user=None,
 ) -> None:
-    lang = _lang(app, message.from_user)
+    user = user or message.from_user
+    lang = _lang(app, user)
     if len(text) < MIN_SHORT_CHARS:
         await message.answer(
             t(lang, "too_short", chars=len(text), min=MIN_SHORT_CHARS)
@@ -1330,20 +1383,30 @@ async def _accept_source_text(
             t(lang, "too_long", chars=len(text), max=MAX_SOURCE_CHARS)
         )
         return
-    if bot is not None and not await _require_subscription(message, app, bot):
+    if bot is not None and not await _require_subscription(message, app, bot, user=user):
         return
-    quota = app.quota.peek(quota_key(message))
-    if not quota.allowed:
-        await _refuse_quota(message, quota, app)
-        return
-    quota = app.quota.consume(quota_key(message))
-    app.metrics.bump_day(MATERIAL)
+    quota_id = message.chat.id if in_group(message) else user.id
+    quota = app.quota.peek(quota_id)
+    if demo:
+        app.metrics.bump_day(DEMO)
+        note = (
+            "Это пример на встроенном тексте — лимит не тратится и в статистику "
+            "не идёт. Дальше можно прислать своё сообщением.\n\n"
+        )
+    else:
+        if not quota.allowed:
+            await _refuse_quota(message, quota, app)
+            return
+        quota = app.quota.consume(quota_id)
+        app.metrics.bump_day(MATERIAL)
+        note = ""
     await state.update_data(
         text=text, format=DEFAULT_FORMAT, cover=str(cover) if cover else None
     )
     await state.set_state(Flow.theme)
     await message.answer(
-        numbers_warning(text)
+        note
+        + numbers_warning(text)
         + t(lang, "theme.prompt", chars=len(text))
         + _quota_line(quota, lang=lang)
         + t(lang, "theme.formats"),
