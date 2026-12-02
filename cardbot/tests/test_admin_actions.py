@@ -121,6 +121,25 @@ def test_comp_gives_three_days_pro_and_resets_the_day(app):
     assert app.audit.recent(1)[0].action == "comp"
 
 
+def test_forget_asks_first_and_erases_only_after_yes(app):
+    app.quota.consume(10)
+
+    screen, note = admin_screen(app, ["adm", "do", "forget", "10"], actor=999)
+
+    assert note is None
+    assert "Стереть данные 10" in screen.text
+    assert "adm:do:forget:10:yes" in _buttons(screen)
+    assert "adm:user:10" in _buttons(screen)
+    assert app.quota.users_total() == 1
+    assert app.audit.recent(1) == []
+
+    screen, note = admin_screen(app, ["adm", "do", "forget", "10", "yes"], actor=999)
+
+    assert note == "Данные 10 стёрты"
+    assert app.quota.users_total() == 0
+    assert app.audit.recent(1)[0].action == "forget"
+
+
 def test_ban_button_switches_to_unban_on_the_card(app):
     screen = app_card(app)
     assert "adm:do:ban:10" in _buttons(screen)

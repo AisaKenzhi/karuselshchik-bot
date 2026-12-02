@@ -126,7 +126,12 @@ def test_admin_screen_grants_pro_resets_day_and_erases_user(tmp_path):
     assert note == "Счётчик дня сброшен"
     assert admin_app.quota.used_today(5) == 0
 
-    _, note = admin_screen(admin_app, ["adm", "do", "forget", "5"])
+    confirm, note = admin_screen(admin_app, ["adm", "do", "forget", "5"])
+    assert note is None
+    assert "Стереть данные 5" in confirm.text
+    assert admin_app.quota.users_total() == 1
+
+    _, note = admin_screen(admin_app, ["adm", "do", "forget", "5", "yes"])
     assert note == "Данные 5 стёрты"
     assert admin_app.quota.users_total() == 0
 

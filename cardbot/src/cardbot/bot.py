@@ -612,6 +612,8 @@ def admin_screen(
             admin.clear_day(app, user_id)
             _audit(app, actor, "reset", user_id)
             return admin.user_card(app, user_id), "Счётчик дня сброшен"
+        if action == "forget" and not (len(parts) > 4 and parts[4] == "yes"):
+            return admin.confirm_forget(app, user_id), None
         if action == "forget":
             app.forget_user(user_id)
             _audit(app, actor, "forget", user_id)

@@ -345,6 +345,22 @@ def user_card(app: App, user_id: int) -> Screen:
     return Screen("\n".join(lines), rows)
 
 
+def confirm_forget(app: App, user_id: int) -> Screen:
+    """Второе нажатие перед необратимым стиранием данных пользователя."""
+    items = app.library.count(user_id)
+    lines = [
+        f"⚠️ Стереть данные {user_id}?",
+        f"Удалится история ({items} шт.), бренд, счётчики и оплаты. Отменить это нельзя.",
+        "",
+        "Нажмите «Да» только если уверены.",
+    ]
+    rows = (
+        (Button("✅ Да, стереть", f"adm:do:forget:{user_id}:yes"),
+         Button("❌ Отмена", f"adm:user:{user_id}")),
+    )
+    return Screen("\n".join(lines), rows)
+
+
 def money(app: App) -> Screen:
     c = _counts(app)
     receipts = app.payments.recent(5)
