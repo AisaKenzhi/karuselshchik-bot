@@ -99,5 +99,5 @@ def test_album_without_captions_asks_for_text(monkeypatch):
 
     asyncio.run(run())
 
-    assert "нет подписи" in message.answers[0]
+    assert "нет ни подписи" in message.answers[0]
     assert state.data == {}

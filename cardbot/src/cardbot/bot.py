@@ -36,7 +36,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from . import admin, broadcast
+from . import admin, broadcast, ocr
 from .ab import cta_text, cta_variant, metric_rendered, metric_taken
 from .brand import parse_color, usable_themes
 from .cards.formats import CARD_FORMATS, DEFAULT_FORMAT, get_format, size_label
@@ -63,6 +63,7 @@ from .metrics import (
     THEME,
     format_stats,
 )
+from .ocr import OcrError
 from .payments import STARS, parse_payload, pro_payload
 from .quota import _parse_day
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
@@ -1213,6 +1214,53 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
     await _accept_source_text(message, app, state, text, bot)
 
 
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+async def _ocr_upload(
+    message: Message, app: App, bot: Bot, file_id: str, suffix: str
+) -> str:
+    """Скачивает картинку во временную папку и отдаёт её tesseract."""
+    work = app.work_dir(message.from_user.id, "ocr")
+    source = work / f"shot{suffix}"
+    try:
+        await bot.download(file_id, destination=source)
+        return ocr.recognize(source)
+    finally:
+        cleanup(work)
+
+
+@router.message(Flow.text, F.photo)
+async def on_source_photo(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
+    group = getattr(message, "media_group_id", None)
+    if group:
+        _collect_album(message, app, state, bot, group)
+        return
+    if not await _require_subscription(message, app, bot):
+        return
+    quota = app.quota.peek(quota_key(message))
+    if not quota.allowed:
+        await _refuse_quota(message, quota, app)
+        return
+    status = await message.answer("⏳ Читаю текст со скриншота…")
+    try:
+        text = await _ocr_upload(message, app, bot, message.photo[-1].file_id, ".jpg")
+    except (OcrError, OSError) as exc:
+        log.info("ocr failed: %s", exc)
+        await status.edit_text(
+            "Не получилось прочитать текст со скриншота. Пришли заметку сообщением "
+            "или картинку побольше."
+        )
+        return
+    if len(text) < MIN_SHORT_CHARS:
+        await status.edit_text(
+            "На скриншоте почти нет текста. Пришли заметку сообщением или другой скриншот."
+        )
+        return
+    await status.edit_text(f"Со скриншота прочитал {len(text.split())} слов.")
+    await _accept_source_text(message, app, state, text, bot)
+
+
 ALBUM_WINDOW = 1.2
 
 
@@ -1236,9 +1284,25 @@ def _collect_album(message: Message, app: App, state: FSMContext, bot: Bot, grou
         captions = [(item.caption or "").strip() for item in messages]
         text = "\n\n".join(dict.fromkeys(part for part in captions if part))
         if not text:
+            shots = [item for item in messages if getattr(item, "photo", None)]
+            parts: list[str] = []
+            if shots and ocr.available():
+                await message.answer("⏳ Читаю текст со скриншотов…")
+                for item in shots:
+                    try:
+                        part = await _ocr_upload(
+                            item, app, bot, item.photo[-1].file_id, ".jpg"
+                        )
+                    except (OcrError, OSError) as exc:
+                        log.info("ocr failed in album: %s", exc)
+                        continue
+                    if len(part) >= MIN_SHORT_CHARS:
+                        parts.append(part)
+            text = "\n\n".join(dict.fromkeys(parts))
+        if not text:
             await message.answer(
-                "В альбоме нет подписи. Пришли текст заметки сообщением — "
-                "соберу карусель из него."
+                "В альбоме нет ни подписи, ни читаемого текста. Пришли текст заметки "
+                "сообщением — соберу карусель из него."
             )
             return
         await _accept_source_text(messages[0], app, state, text, bot)
@@ -1293,6 +1357,40 @@ async def on_source_document(
 ) -> None:
     document = message.document
     name = document.file_name or ""
+    suffix = Path(name).suffix.lower()
+    mime = getattr(document, "mime_type", None) or ""
+    if suffix in IMAGE_SUFFIXES or mime.startswith("image/"):
+        if _oversized(document, app.settings):
+            await message.answer(
+                f"Файл больше {app.settings.max_upload_mb} МБ — такое не беру. "
+                "Пришли скриншот поменьше."
+            )
+            return
+        if not await _require_subscription(message, app, bot):
+            return
+        quota = app.quota.peek(message.from_user.id)
+        if not quota.allowed:
+            await _refuse_quota(message, quota, app)
+            return
+        status = await message.answer("⏳ Читаю текст со скриншота…")
+        try:
+            text = await _ocr_upload(
+                message, app, bot, document.file_id, suffix or ".png"
+            )
+        except (OcrError, OSError) as exc:
+            log.info("ocr failed: %s", exc)
+            await status.edit_text(
+                "Не получилось прочитать текст с картинки. Пришли заметку сообщением."
+            )
+            return
+        if len(text) < MIN_SHORT_CHARS:
+            await status.edit_text(
+                "На картинке почти нет текста. Пришли заметку сообщением."
+            )
+            return
+        await status.edit_text(f"Со скриншота прочитал {len(text.split())} слов.")
+        await _accept_source_text(message, app, state, text, bot)
+        return
     if not is_subtitle_file(name):
         await message.answer(
             "Принимаю текст файлом в .txt, .md, .srt или .vtt — пришли такой файл "
@@ -1312,7 +1410,6 @@ async def on_source_document(
         await _refuse_quota(message, quota, app)
         return
 
-    suffix = Path(name).suffix.lower()
     work = app.work_dir(message.from_user.id, "doc")
     source = work / f"source{suffix}"
     status = await message.answer("⏳ Читаю файл…")

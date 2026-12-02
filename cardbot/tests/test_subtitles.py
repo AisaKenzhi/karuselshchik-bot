@@ -126,8 +126,8 @@ def test_document_handler_turns_srt_into_text(tmp_path):
     assert state.state is not None
 
 
-def test_document_handler_rejects_photo_file(tmp_path):
-    message = _Message("photo.jpg")
+def test_document_handler_rejects_unknown_file(tmp_path):
+    message = _Message("archive.zip")
     state = _State()
 
     asyncio.run(on_source_document(message, _app(tmp_path), state, None))
