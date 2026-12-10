@@ -72,7 +72,15 @@ from .ocr import OcrError
 from .payments import STARS, pack_payload, parse_any_payload, price_for, pro_payload
 from .prefs import Prefs
 from .quota import _parse_day
-from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
+from .service import (
+    CIRCLE_ACCENT,
+    App,
+    BlockedTheme,
+    build_carousel,
+    build_circle,
+    carousel_pdf,
+    cleanup,
+)
 from .share import decode_share_text, encode_share_text
 from .sources import (
     SourceError,
@@ -181,6 +189,13 @@ def _lang(app: App, user) -> str:
         if saved:
             return saved
     return detect(getattr(user, "language_code", None))
+
+
+def _blocked_check(app: App):
+    from .moderation import Moderation
+
+    mod = Moderation(app.settings.db_path)
+    return mod.is_blocked
 
 
 def menu_keyboard(
@@ -612,6 +627,8 @@ def admin_screen(
         return admin.speed(app), None
     if section == "invites":
         return admin.invites(app), None
+    if section == "moderation":
+        return admin.moderation(app), None
     if section == "audit":
         return admin.audit(app), None
     if section == "flag":
@@ -1377,6 +1394,37 @@ async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, 
     await state.update_data(split_file_id=None, split_duration=None)
 
 
+@router.callback_query(F.data.startswith("adm:modhide:"))
+async def on_mod_hide(callback: CallbackQuery, app: App) -> None:
+    if not admin.is_admin(app, callback.from_user.id):
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    from .moderation import Moderation
+
+    _prefix, report_id, item_id = callback.data.split(":")
+    mod = Moderation(app.settings.db_path)
+    mod.hide_item(int(item_id), callback.from_user.id)
+    mod.resolve(int(report_id))
+    _audit(app, callback.from_user.id, "mod_hide", int(item_id), f"report {report_id}")
+    screen = admin.moderation(app)
+    await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
+    await callback.answer("Карусель скрыта, жалоба закрыта.")
+
+
+@router.callback_query(F.data.startswith("adm:modok:"))
+async def on_mod_dismiss(callback: CallbackQuery, app: App) -> None:
+    if not admin.is_admin(app, callback.from_user.id):
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    from .moderation import Moderation
+
+    report_id = int(callback.data.removeprefix("adm:modok:"))
+    Moderation(app.settings.db_path).resolve(report_id)
+    screen = admin.moderation(app)
+    await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
+    await callback.answer("Жалоба отклонена.")
+
+
 @router.callback_query(F.data == "menu:home")
 async def on_home(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     await state.clear()
@@ -2083,6 +2131,7 @@ async def _render_carousel(
                 accent=app.brand.accent_text(user_id),
                 logo=app.brand.logo(user_id),
                 background=_cover_path(data),
+                blocked_check=_blocked_check(app),
             )
             app.metrics.timing("render", (time.perf_counter() - started) * 1000)
     except Overloaded:
@@ -2094,6 +2143,10 @@ async def _render_carousel(
     except TimeoutError:
         cleanup(out_dir)
         await message.answer("Не успел собрать за отведённое время. Попробуй ещё раз.")
+        return
+    except BlockedTheme:
+        cleanup(out_dir)
+        await message.answer("Эта тема сейчас недоступна — выбери другую.")
         return
     except TextTooShort as exc:
         await message.answer(
@@ -2146,6 +2199,28 @@ STYLE_LABELS = {
     "top": "Сверху — подпись над лицом",
     "keywords": "Только ключевые — без стоп-слов",
 }
+
+
+@router.message(F.text.startswith("/report"))
+async def on_report(message: Message, app: App) -> None:
+    """Жалоба ответом на карточку карусели (R7.7). Попадает в очередь админки."""
+    if not addressed_to_bot(message, app.settings.bot_username):
+        return
+    reply = message.reply_to_message
+    file_id = None
+    if reply and reply.photo:
+        file_id = reply.photo[-1].file_id
+    elif reply and reply.document:
+        file_id = reply.document.file_id
+    if file_id is None:
+        await message.answer("Ответь командой /report на карточку карусели.")
+        return
+    item_id = app.library.find_by_file_id(file_id) if hasattr(app.library, "find_by_file_id") else 0
+    from .moderation import Moderation
+
+    reason = message.text.removeprefix("/report").strip()
+    Moderation(app.settings.db_path).report(item_id or 0, message.from_user.id, reason)
+    await message.answer("Жалоба принята — модератор посмотрит. Спасибо.")
 
 
 @router.message(F.text == "/substyle")
@@ -2556,7 +2631,13 @@ async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
                 size=(app.settings.card_width, app.settings.card_height),
                 accent=app.brand.accent_text(query.from_user.id),
                 logo=app.brand.logo(query.from_user.id),
+                blocked_check=_blocked_check(app),
             )
+        except BlockedTheme:
+            await query.answer(
+                results=[], switch_pm_text="Эта тема сейчас недоступна", cache_time=1
+            )
+            return
         except TextTooShort:
             result = None
         if result is not None:

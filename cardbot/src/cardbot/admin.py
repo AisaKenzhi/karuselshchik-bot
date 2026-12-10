@@ -422,6 +422,36 @@ def money(app: App) -> Screen:
     return Screen("\n".join(lines), rows)
 
 
+def moderation(app: App) -> Screen:
+    from .moderation import Moderation
+
+    mod = Moderation(app.settings.db_path)
+    queue = mod.pending(10)
+    lines = ["🛡 Модерация", f"Жалоб в очереди: {len(queue)}", ""]
+    rows = []
+    if queue:
+        for report in queue:
+            lines.append(
+                f"#{report.report_id} · карусель {report.item_id} · "
+                f"от {report.reporter_id} — {report.reason or 'без причины'}"
+            )
+            rows.append(
+                (
+                    Button(
+                        f"🙈 Скрыть #{report.report_id}",
+                        f"adm:modhide:{report.report_id}:{report.item_id}",
+                    ),
+                    Button(f"✖ Отклонить #{report.report_id}", f"adm:modok:{report.report_id}"),
+                )
+            )
+    else:
+        lines.append("Очередь пуста — жалоб нет.")
+    blocked = mod.blocked_themes()
+    lines += ["", "Заблокированные темы: " + (", ".join(blocked) if blocked else "нет")]
+    rows.append((Button(REFRESH, "adm:moderation"), Button("🏠 Обзор", "adm:overview")))
+    return Screen("\n".join(lines), tuple(rows))
+
+
 def system(app: App) -> Screen:
     settings = app.settings
     data_size, data_files = _dir_size(settings.data_dir)

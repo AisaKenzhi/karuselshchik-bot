@@ -89,11 +89,20 @@ def _cache_key(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
 
 
+class BlockedTheme(Exception):
+    """Тема заблокирована модерацией (R7.7)."""
+
+    def __init__(self, theme: str) -> None:
+        super().__init__(theme)
+        self.theme = theme
+
+
 def build_carousel(
     text: str,
     *,
     out_dir: Path,
     theme: str = DEFAULT_THEME,
+    blocked_check=None,
     handle: str = "@cardbot",
     with_watermark: bool = True,
     min_chars: int = 180,
@@ -107,6 +116,8 @@ def build_carousel(
     logo: Path | None = None,
     background: Path | None = None,
 ) -> CarouselResult:
+    if blocked_check is not None and blocked_check(theme):
+        raise BlockedTheme(theme)
     deck = build_deck(
         text,
         min_chars=min_chars,
