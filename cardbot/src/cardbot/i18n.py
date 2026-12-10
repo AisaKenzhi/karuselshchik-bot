@@ -948,6 +948,191 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Sound of your video notes:",
         "pl": "Dźwięk twoich wiadomości wideo:",
     },
+    "bot.kartochka_peredelana_ostalnye": {
+        "ru": "Карточка {position} переделана, остальные не тронуты.",
+        "en": "Card {position} redone, the rest untouched.",
+        "pl": "Karta {position} przerobiona, reszta nietknięta.",
+    },
+    "bot.prishli_novyy_tekst": {
+        "ru": "Пришли новый текст для карточки {text}. Остальные не трону.",
+        "en": "Send the new text for card {text}. I won't touch the rest.",
+        "pl": "Wyślij nowy tekst dla karty {text}. Reszty nie tknę.",
+    },
+    "bot.kakuyu_kartochku_peredelat": {
+        "ru": "Какую карточку переделать? Пришли номер от 1 до {total}.",
+        "en": "Which card to redo? Send a number from 1 to {total}.",
+        "pl": "Którą kartę przerobić? Wyślij numer od 1 do {total}.",
+    },
+    "bot.video_s_dolshe": {
+        "ru": "Видео {exc.duration} с — дольше лимита {exc.limit} с.",
+        "en": "Video is {exc.duration}s — over the {exc.limit}s limit.",
+        "pl": "Wideo ma {exc.duration} s — dłużej niż limit {exc.limit} s.",
+    },
+    "bot.raspoznavanie_rechi_ne": {
+        "ru": "Распознавание речи не подключено на сервере: {exc}\nКружок без субтитров не делаю — в этом весь смысл.",
+        "en": "Speech recognition is not enabled on the server: {exc}\nI don't make notes without subtitles — send text instead.",
+        "pl": "Rozpoznawanie mowy nie jest włączone na serwerze: {exc}\nNie robię kółeczek bez napisów — wyślij tekst.",
+    },
+    "bot.video_bolshe_mb": {
+        "ru": "Видео больше {app.settings.max_upload_mb} МБ — не скачаю. Обрежь до минуты.",
+        "en": "Video over {app.settings.max_upload_mb} MB — won't download. Trim to a minute.",
+        "pl": "Wideo większe niż {app.settings.max_upload_mb} MB — nie pobiorę. Przytnij do minuty.",
+    },
+    "bot.zvuk_kruzhkov_primenitsya": {
+        "ru": "Звук кружков: {MUSIC_LABELS[mode]}. Применится к следующим.",
+        "en": "Video note sound: {MUSIC_LABELS[mode]}. Applies to the next ones.",
+        "pl": "Dźwięk kółeczek: {MUSIC_LABELS[mode]}. Zastosuje się do następnych.",
+    },
+    "bot.ne_hvatilo_materiala": {
+        "ru": "Не хватило материала: {exc.reason}. Пришли заметку подробнее.",
+        "en": "Not enough material: {exc.reason}. Send a more detailed note.",
+        "pl": "Za mało materiału: {exc.reason}. Wyślij obszerniejszą notatkę.",
+    },
+    "bot.nashl_po_pereslat": {
+        "ru": "Нашёл по «{query}»: 📤 — переслать, 🗑 — удалить.",
+        "en": "Found by «{query}»: 📤 — resend, 🗑 — delete.",
+        "pl": "Znalezione po «{query}»: 📤 — wyślij ponownie, 🗑 — usuń.",
+    },
+    "bot.raspoznavanie_rechi_ne2": {
+        "ru": "Распознавание речи не подключено на сервере: {exc}\nПришли заметку текстом — карусель соберу из него.",
+        "en": "Speech recognition is not enabled on the server: {exc}\nSend the note as text — I'll build a carousel.",
+        "pl": "Rozpoznawanie mowy nie jest włączone na serwerze: {exc}\nWyślij notatkę tekstem — zbuduję karuzelę.",
+    },
+    "bot.fayl_bolshe_mb": {
+        "ru": "Файл больше {app.settings.max_upload_mb} МБ — такое не беру. Запиши короткую заметку или пришли текстом.",
+        "en": "File is over {app.settings.max_upload_mb} MB — can't take that. Write a short note as a message.",
+        "pl": "Plik jest większy niż {app.settings.max_upload_mb} MB — nie przyjmę. Napisz krótką notatkę wiadomością.",
+    },
+    "bot.fayl_bolshe_mb2": {
+        "ru": "Файл больше {app.settings.max_upload_mb} МБ — такое не беру. Пришли заметку текстом или коротким файлом.",
+        "en": "File is over {app.settings.max_upload_mb} MB — can't take that. Send the note as text.",
+        "pl": "Plik jest większy niż {app.settings.max_upload_mb} MB — nie przyjmę. Wyślij notatkę tekstem.",
+    },
+    "bot.fayl_bolshe_mb3": {
+        "ru": "Файл больше {app.settings.max_upload_mb} МБ — такое не беру. Пришли скриншот поменьше.",
+        "en": "File is over {app.settings.max_upload_mb} MB — can't take that. Send a smaller screenshot.",
+        "pl": "Plik jest większy niż {app.settings.max_upload_mb} MB — nie przyjmę. Wyślij mniejszy zrzut ekranu.",
+    },
+    "bot.ssylku_ne_poluchilos": {
+        "ru": "Ссылку не получилось прочитать: {exc}\n\nПришли текст заметки сообщением — соберу карусель из него.",
+        "en": "Couldn't read the link: {exc}\n\nSend the note text as a message — I'll build the carousel.",
+        "pl": "Nie udało się odczytać linku: {exc}\n\nWyślij tekst notatki wiadomością — zbuduję karuzelę.",
+    },
+    "bot.shablon_vybran_prishli": {
+        "ru": "Шаблон «{THEMES[theme].name}» выбран. Пришли текст — соберу такую же.",
+        "en": "Template «{THEMES[theme].name}» picked. Send text — I'll build one like it.",
+        "pl": "Szablon «{THEMES[theme].name}» wybrany. Wyślij tekst — zbuduję taką samą.",
+    },
+    "bot.gotovo_kruzhka_iz": {
+        "ru": "✅ Готово: {total} кружка из одного видео, тайминги исходные.",
+        "en": "✅ Done: {total} video notes from one video, original timings.",
+        "pl": "✅ Gotowe: {total} wiadomości wideo z jednego wideo, oryginalne timingu.",
+    },
+    "bot.raspoznayu_rech_odin": {
+        "ru": "🎧 Распознаю речь один раз — дальше рендер {total} кружков…",
+        "en": "🎧 Recognizing speech once — then rendering {total} video notes…",
+        "pl": "🎧 Rozpoznaję mowę raz — potem renderuję {total} wiadomości wideo…",
+    },
+    "bot.oplata_prinyata_pro": {
+        "ru": "✅ Оплата принята: {payment.total_amount} ⭐.\nPRO на {days} дней до {until}. {receipt_line}",
+        "en": "✅ Payment accepted: {payment.total_amount} ⭐.\nPRO for {days} days until {until}. {receipt_line}",
+        "pl": "✅ Płatność przyjęta: {payment.total_amount} ⭐.\nPRO na {days} dni do {until}. {receipt_line}",
+    },
+    "bot.oplata_prinyata_paket": {
+        "ru": "✅ Оплата принята: {payment.total_amount} ⭐.\nПакет зачислен: на балансе {balance} генераций. {receipt_line}",
+        "en": "✅ Payment accepted: {payment.total_amount} ⭐.\nPack credited: balance is {balance} generations. {receipt_line}",
+        "pl": "✅ Płatność przyjęta: {payment.total_amount} ⭐.\nPakiet zaksięgowany: na saldzie {balance} generowań. {receipt_line}",
+    },
+    "bot.trial_aktivirovan_pro": {
+        "ru": "🎁 Триал активирован: PRO до {until}.\nБез лимита на карусели и кружки, без подписи на карточках.",
+        "en": "🎁 Trial activated: PRO until {until}.\nNo limits on carousels and video notes, no watermark.",
+        "pl": "🎁 Trial aktywowany: PRO do {until}.\nBez limitów na karuzele i kółeczka, bez podpisu.",
+    },
+    "bot.pro_vklyuchn_limit": {
+        "ru": "PRO включён: лимит на генерации снят, подпись на карточках больше не ставится.\nДействует до {until}.",
+        "en": "PRO enabled: generation limit removed, watermark no longer added to cards.\nExpires: {until}.",
+        "pl": "PRO włączone: limit generowań zdjęty, podpis na kartach nie jest już stawiany.\nWygasa: {until}.",
+    },
+    "bot.kod_prinyat_pro": {
+        "ru": "🎁 Код принят: PRO на {days} дней до {until}.\nЛимит на генерации снят, подпись на карточках больше не ставится.",
+        "en": "🎁 Code accepted: PRO for {days} days until {until}.\nGeneration limit removed, no watermark on cards.",
+        "pl": "🎁 Kod przyjęty: PRO na {days} dni do {until}.\nLimit generowań zdjęty, bez podpisu na kartach.",
+    },
+    "bot.prevyu_tak_uvidyat": {
+        "ru": "👀 Превью — так увидят остальные. Получателей: {total}.\n\n{text}",
+        "en": "👀 Preview — this is what others will see. Recipients: {total}.\n\n{text}",
+        "pl": "👀 Podgląd — tak zobaczą inni. Odbiorców: {total}.\n\n{text}",
+    },
+    "bot.prishli_datu_do": {
+        "ru": "📅 Пришли дату, до которой дать PRO для {target}, например 31.12.2026.",
+        "en": "📅 Send the date until which to grant PRO for {target}, e.g. 31.12.2026.",
+        "pl": "📅 Wyślij datę, do której dać PRO dla {target}, np. 31.12.2026.",
+    },
+    "bot.prishli_tekst_dlya": {
+        "ru": "✉️ Пришли текст для {target} — отправлю как есть. /cancel отменяет.",
+        "en": "✉️ Send the text for {target} — I'll send it as is. /cancel cancels.",
+        "pl": "✉️ Wyślij tekst dla {target} — wyślę jak jest. /cancel anuluje.",
+    },
+    "bot.spasibo_chto_prishl": {
+        "ru": "🎁 Спасибо, что пришёл по ссылке: PRO на {days} дней до {until}.",
+        "en": "🎁 Thanks for coming via the link: PRO for {days} days until {until}.",
+        "pl": "🎁 Dzięki, że przyszedłeś z linku: PRO na {days} dni do {until}.",
+    },
+    "bot.iz_vitriny_soberu": {
+        "ru": "Из витрины: «{item.title}». Соберу такую же — /showcase, кнопка под альбомом.",
+        "en": "From the showcase: «{item.title}». I'll build one like it — /showcase, button under the album.",
+        "pl": "Z witryny: «{item.title}». Zbuduję taką samą — /showcase, przycisk pod albumem.",
+    },
+    "bot.narezayu_na_kruzhka": {
+        "ru": "⏳ Нарезаю на {total} кружка. Скачиваю видео…",
+        "en": "⏳ Slicing into {total} video notes. Downloading video…",
+        "pl": "⏳ Tnę na {total} wiadomości wideo. Pobieram wideo…",
+    },
+    "bot.ne_dostavleno": {
+        "ru": "Не доставлено: {exc.message}",
+        "en": "Not delivered: {exc.message}",
+        "pl": "Nie dostarczono: {exc.message}",
+    },
+    "bot.ne_poluchilos_prishli": {
+        "ru": "Не получилось: {exc}. Пришли другую картинку.",
+        "en": "Didn't work: {exc}. Send another picture.",
+        "pl": "Nie udało się: {exc}. Wyślij inny obrazek.",
+    },
+    "bot.nuzhen_nomer_ot": {
+        "ru": "Нужен номер от 1 до {total}.",
+        "en": "Need a number from 1 to {total}.",
+        "pl": "Potrzebny numer od 1 do {total}.",
+    },
+    "bot.otpravleno": {
+        "ru": "✉️ Отправлено {target}.",
+        "en": "✉️ Sent to {target}.",
+        "pl": "✉️ Wysłano do {target}.",
+    },
+    "bot.po_nichego_ne": {
+        "ru": "По «{query}» ничего не нашёл. /history покажет всё.",
+        "en": "Found nothing for «{query}». /history shows everything.",
+        "pl": "Nic nie znalazłem po «{query}». /history pokazuje wszystko.",
+    },
+    "bot.slishkom_chasto_podozhdi": {
+        "ru": "Слишком часто. Подожди {wait} с.",
+        "en": "Too often. Wait {wait}s.",
+        "pl": "Za często. Poczekaj {wait} s.",
+    },
+    "bot.slishkom_chasto_podozhdi2": {
+        "ru": "Слишком часто: подожди {wait} с и пришли видео снова.",
+        "en": "Too often: wait {wait}s and send the video again.",
+        "pl": "Za często: poczekaj {wait} s i wyślij wideo ponownie.",
+    },
+    "bot.ssylka_otkryvaet_bota": {
+        "ru": "Ссылка: {link}\nОткрывает бота с готовым текстом.",
+        "en": "Link: {link}\nOpens the bot with ready text.",
+        "pl": "Link: {link}\nOtwiera bota z gotowym tekstem.",
+    },
+    "bot.telegram_otklonil_vozvrat": {
+        "ru": "Telegram отклонил возврат: {exc}",
+        "en": "Telegram rejected the refund: {exc}",
+        "pl": "Telegram odrzucił zwrot: {exc}",
+    },
 }
 
 

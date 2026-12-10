@@ -168,6 +168,7 @@ class FakeCallbackMessage:
     def __init__(self) -> None:
         self.media_groups: list[list] = []
         self.texts: list[str] = []
+        self.from_user = SimpleNamespace(id=1, language_code="ru")
 
     async def answer_media_group(self, media):
         self.media_groups.append(media)
