@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from .errors import CardBotError
-
 import hashlib
 import json
 import shutil
@@ -22,6 +20,7 @@ from .circle.subs import Cue, SubStyle, make_cues
 from .circle.transcribe import CachedTranscriber, Transcriber, get_transcriber
 from .config import Settings
 from .errorlog import ErrorLog
+from .errors import CardBotError
 from .flags import Flags
 from .i18n import Languages
 from .library import Library

@@ -8,12 +8,12 @@
 
 from __future__ import annotations
 
-from .errors import CardBotError
-
 import gzip
 import shutil
 import sqlite3
 from pathlib import Path
+
+from .errors import CardBotError
 
 
 class RestoreError(CardBotError, RuntimeError):

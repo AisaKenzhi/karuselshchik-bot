@@ -42,15 +42,14 @@ jobs:
           src/cardbot/library.py src/cardbot/service.py
           --strict --ignore-missing-imports
 
-      - name: Быстрые тесты (юниты, разметка текста, квоты, инлайн)
-        run: pytest -m "not slow"
+      - name: "Быстрые тесты (R10.6 — цель меньше 30 секунд)"
+        run: pytest -m fast -n auto --dist load
 
-      - name: Покрытие service, sources, quota и limits
+      - name: "Покрытие — общий порог 85% и локальные по модулям (R10.9)"
         run: >
-          pytest -m "not slow"
-          --cov=cardbot.service --cov=cardbot.sources --cov=cardbot.quota
-          --cov=cardbot.limits
-          --cov-report=term --cov-fail-under=80
+          pytest -m "not bench" -n auto --dist load
+          --cov=cardbot --cov-report=term
+          && python scripts/check_coverage.py
 
       - name: Схема базы и healthcheck
         run: |
@@ -58,8 +57,8 @@ jobs:
           python -c "from cardbot.migrations import upgrade; print(upgrade('data/cardbot.sqlite3'))"
           python -m cardbot.healthcheck
 
-      - name: Интеграционные тесты (ffmpeg, whisper)
-        run: pytest -m slow
+      - name: "Интеграционные тесты (ffmpeg, whisper — бенчмарки по требованию)"
+        run: pytest -m "slow and not bench"
         env:
           HF_HUB_DISABLE_XET: "1"
 

@@ -7,14 +7,14 @@
 
 from __future__ import annotations
 
-from .errors import CardBotError
-
 import re
 import shutil
 import subprocess
 from pathlib import Path
 
 from PIL import Image
+
+from .errors import CardBotError
 
 LANGS = "rus+eng"
 TIMEOUT = 20

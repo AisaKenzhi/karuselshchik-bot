@@ -7,8 +7,6 @@
 
 from __future__ import annotations
 
-from .errors import CardBotError
-
 import asyncio
 import hashlib
 import io
@@ -21,6 +19,8 @@ from urllib.parse import urljoin, urlparse
 
 import aiohttp
 from PIL import Image
+
+from .errors import CardBotError
 
 URL_RE = re.compile(r"https?://[^\s<>\"'«»]+")
 MIN_ARTICLE_CHARS = 300

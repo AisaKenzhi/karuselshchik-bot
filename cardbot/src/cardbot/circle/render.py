@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from ..errors import CardBotError
-
 import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
+from ..errors import CardBotError
 from .frames import render_frame
 from .subs import DEFAULT_STYLE, SUB_STYLES, Cue, SubStyle, to_ass
 

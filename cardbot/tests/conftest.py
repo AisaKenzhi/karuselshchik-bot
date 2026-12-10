@@ -111,3 +111,14 @@ def frame_at(video: Path, moment: float, out: Path) -> Path:
     )
     assert result.returncode == 0, result.stderr
     return out
+
+
+def pytest_collection_modifyitems(items):
+    """R10.6: всё, что не помечено slow, — быстрое. Маркер fast ставится сам,
+    не нужно размечать сотни тестов руками; перестать быть fast можно только
+    осознанно, поставив slow."""
+    import pytest
+
+    for item in items:
+        if item.get_closest_marker("slow") is None:
+            item.add_marker(pytest.mark.fast)

@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.slow
+
 DEPLOY = Path(__file__).parent.parent / "scripts" / "deploy.sh"
 
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from .errors import CardBotError
-
 import asyncio
 import fcntl
 import os
@@ -16,6 +14,8 @@ from typing import Any, TextIO
 
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter
+
+from .errors import CardBotError
 
 
 class Overloaded(CardBotError):

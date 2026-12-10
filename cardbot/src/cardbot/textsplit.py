@@ -9,10 +9,10 @@
 
 from __future__ import annotations
 
-from .errors import CardBotError
-
 import re
 from dataclasses import dataclass
+
+from .errors import CardBotError
 
 MIN_CARDS = 5
 MAX_CARDS = 7

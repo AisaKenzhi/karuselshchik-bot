@@ -94,6 +94,7 @@ def test_cache_survives_corruption(tmp_path):
 
 
 @pytest.mark.slow
+@pytest.mark.bench
 def test_whisper_benchmark_three_fixtures(tmp_path):
     """Приёмка R5.5: бенчмарк на 3 фикстурах, p95 < 90 с на текущем железе."""
     from cardbot.circle.transcribe import get_transcriber

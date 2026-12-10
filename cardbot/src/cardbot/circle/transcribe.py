@@ -6,8 +6,6 @@
 
 from __future__ import annotations
 
-from ..errors import CardBotError
-
 import logging
 import subprocess
 import threading
@@ -17,6 +15,7 @@ from typing import Protocol
 
 import numpy as np
 
+from ..errors import CardBotError
 from .subs import Word
 
 SAMPLE_RATE = 16_000

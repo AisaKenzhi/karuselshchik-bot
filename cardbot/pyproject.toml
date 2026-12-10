@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 whisper = ["faster-whisper>=1.1"]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.7", "numpy>=1.26", "mypy>=1.11",
+dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.5", "ruff>=0.7", "numpy>=1.26", "mypy>=1.11",
 ]
 
 [project.scripts]
@@ -27,7 +27,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-markers = ["slow: интеграционные проверки с реальным ffmpeg"]
+markers = [
+    "slow: интеграционные проверки с реальным ffmpeg и тяжёлыми моделями",
+    "fast: быстрые юнит-тесты — ставится автоматически всем не-slow (conftest)",
+    "bench: бенчмарки скорости — вне пер-commit прогона, запуск по требованию",
+]
 
 [tool.ruff]
 line-length = 100
