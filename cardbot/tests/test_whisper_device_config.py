@@ -4,7 +4,6 @@
 тест теперь не даёт объявленной настройке остаться мёртвой.
 """
 
-import os
 
 from cardbot.config import Settings
 
