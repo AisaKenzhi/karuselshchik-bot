@@ -74,6 +74,7 @@ def test_long_text_has_no_payload():
 
 def test_broken_payload_decodes_to_none():
     assert decode_share_text("text_$$$$") is None
+    assert decode_share_text("text__w") is None  # валидный base64, но не UTF-8
     assert decode_share_text("other_abc") is None
 
 

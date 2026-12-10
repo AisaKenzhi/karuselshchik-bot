@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-OVERALL = 80.0  # цель 85% — см. IMPROVEMENTS R10.9; порог поднимаем по мере роста
+OVERALL = 85.0  # R10.9: общий порог; локальные минимумы модулей ниже
 # измерено 2026-12-11; порог = текущее минус небольшой запас на шум
 MODULES = {
     "src/cardbot/payments.py": 90.0,   # измерено 97

@@ -96,11 +96,11 @@ class Library:
         """id карусели по file_id одной из карточек — для жалоб и модерации."""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT item_id, file_ids FROM items"
+                "SELECT id, file_ids FROM items"
             ).fetchall()
         for row in rows:
-            if file_id in str(row["file_ids"]):
-                return int(row["item_id"])
+            if file_id in tuple(json.loads(row["file_ids"])):
+                return int(row["id"])
         return None
 
     def get(self, item_id: int, user_id: int) -> LibraryItem | None:

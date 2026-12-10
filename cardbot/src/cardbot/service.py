@@ -86,6 +86,7 @@ def _cache_key(
             title,
             accent,
             logo,
+            background,
         ],
         ensure_ascii=False,
     )

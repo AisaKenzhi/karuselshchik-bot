@@ -110,3 +110,74 @@ def test_background_loop_logs_a_failed_backup(tmp_path, monkeypatch, caplog):
 
     assert calls == [1]
     assert list(folder.glob("cardbot-*.sqlite3.gz")) == []
+
+
+def test_background_loop_uploads_offsite_copy_when_configured(tmp_path, monkeypatch):
+    database = _db(tmp_path / "d" / "cardbot.sqlite3")
+    folder = tmp_path / "backups"
+    calls: list[tuple[str, object]] = []
+
+    monkeypatch.setattr(
+        "cardbot.offsite.target_from_env",
+        lambda remote: calls.append(("target", remote)) or "remote-target",
+    )
+    monkeypatch.setattr(
+        "cardbot.offsite.upload_backup",
+        lambda path, target, key: calls.append(("upload", target)),
+    )
+    monkeypatch.setattr(
+        "cardbot.offsite.prune_remote",
+        lambda target: calls.append(("prune", target)),
+    )
+
+    async def fake_sleep(seconds: float) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            run_backups(
+                database,
+                folder,
+                interval=1,
+                offsite_remote="crypt:backups",
+                offsite_key="key",
+            )
+        )
+
+    assert calls == [
+        ("target", "crypt:backups"),
+        ("upload", "remote-target"),
+        ("prune", "remote-target"),
+    ]
+
+
+def test_offsite_network_failure_does_not_kill_backup_loop(tmp_path, monkeypatch):
+    database = _db(tmp_path / "d" / "cardbot.sqlite3")
+    folder = tmp_path / "backups"
+
+    monkeypatch.setattr("cardbot.offsite.target_from_env", lambda remote: "remote-target")
+
+    def broken_upload(path, target, key):
+        raise OSError("network is down")
+
+    monkeypatch.setattr("cardbot.offsite.upload_backup", broken_upload)
+
+    async def fake_sleep(seconds: float) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            run_backups(
+                database,
+                folder,
+                interval=1,
+                offsite_remote="crypt:backups",
+                offsite_key="key",
+            )
+        )
+
+    assert list(folder.glob("cardbot-*.sqlite3.gz")), "локальная копия обязана остаться"

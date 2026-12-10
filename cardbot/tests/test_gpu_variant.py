@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import shutil
 import subprocess
 
@@ -21,11 +22,15 @@ def test_device_passed_through():
 
 
 def gpu_available() -> bool:
+    """CUDA пригодна для faster-whisper: есть и устройство, и пользовательские CUDA-библиотеки."""
     if shutil.which("nvidia-smi") is None:
         return False
     try:
         result = subprocess.run(["nvidia-smi"], capture_output=True, timeout=10)
-        return result.returncode == 0
+        if result.returncode != 0:
+            return False
+        ctypes.CDLL("libcublas.so.12")
+        return True
     except (OSError, subprocess.TimeoutExpired):
         return False
 
