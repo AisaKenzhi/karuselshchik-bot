@@ -95,6 +95,8 @@ from .textsplit import (
     deck_to_dict,
     title_variants,
 )
+from .whatsnew import VERSION as NEWS_VERSION
+from .whatsnew import SeenNews, news_line
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -482,12 +484,20 @@ async def on_demo(callback: CallbackQuery, app: App, state: FSMContext, bot: Bot
 
 
 @router.message(CommandStart())
+async def _send_news_once(message: Message, app: App) -> None:
+    seen = SeenNews(app.settings.db_path)
+    if seen.fresh(message.from_user.id, NEWS_VERSION):
+        seen.mark(message.from_user.id, NEWS_VERSION)
+        await message.answer("🆕 " + news_line())
+
+
 async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
     if not addressed_to_bot(message, app.settings.bot_username):
         return
     await state.clear()
     payload = (message.text or "").split(maxsplit=1)
     app.metrics.bump_day(START)
+    await _send_news_once(message, app)
     arg = payload[1].strip() if len(payload) == 2 else ""
     if arg.startswith("text_"):
         text = decode_share_text(arg)
