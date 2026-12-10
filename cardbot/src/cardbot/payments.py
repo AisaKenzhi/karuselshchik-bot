@@ -10,6 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .db import open_db
 
@@ -59,6 +60,11 @@ def parse_payload(payload: str) -> tuple[int, int] | None:
     return user_id, days
 
 
+if TYPE_CHECKING:
+    from .config import Settings
+    from .quota import QuotaStore
+
+
 def pack_payload(user_id: int, count: int) -> str:
     return f"pack:{user_id}:{count}"
 
@@ -84,7 +90,7 @@ def parse_any_payload(payload: str) -> tuple[str, int, int] | None:
     return head, user_id, count
 
 
-def price_for(settings, quota, user_id: int) -> int:
+def price_for(settings: Settings, quota: QuotaStore, user_id: int) -> int:
     """Цена PRO для пользователя: когорта эксперимента, но не выше зафиксированной.
 
     R6.5: новые пользователи распределяются по когортам A/B с разной ценой;

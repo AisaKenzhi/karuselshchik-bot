@@ -36,6 +36,12 @@ jobs:
       - name: Линтер
         run: ruff check src tests
 
+      - name: Типы ядра (R8.2)
+        run: >
+          mypy src/cardbot/quota.py src/cardbot/payments.py
+          src/cardbot/library.py src/cardbot/service.py
+          --strict --ignore-missing-imports
+
       - name: Быстрые тесты (юниты, разметка текста, квоты, инлайн)
         run: pytest -m "not slow"
 

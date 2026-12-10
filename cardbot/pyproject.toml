@@ -14,7 +14,8 @@ dependencies = [
 
 [project.optional-dependencies]
 whisper = ["faster-whisper>=1.1"]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.7", "numpy>=1.26"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.7", "numpy>=1.26", "mypy>=1.11",
+]
 
 [project.scripts]
 cardbot = "cardbot.__main__:main"
@@ -36,3 +37,15 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# R8.2: ядро — строго, остальное наращиваем постепенно
+[[tool.mypy.overrides]]
+module = ["cardbot.quota", "cardbot.payments", "cardbot.library", "cardbot.service"]
+strict = true

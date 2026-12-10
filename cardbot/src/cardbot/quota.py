@@ -353,7 +353,7 @@ class QuotaStore:
         day = _parse_day(text)
         if text.isdigit():
             where = "ids.user_id = ? OR CAST(ids.user_id AS TEXT) LIKE ?"
-            params: tuple = (int(text), f"{text}%")
+            params: tuple[object, ...] = (int(text), f"{text}%")
         elif day is not None:
             where, params = "u.first_seen = ?", (day,)
         else:

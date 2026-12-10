@@ -73,7 +73,7 @@ def build_video_note(
     work_dir: Path | None = None,
     offset: float = 0.0,
     length: float | None = None,
-    style: SubStyle = SUB_STYLES[DEFAULT_STYLE],
+    style: SubStyle | None = None,
 ) -> Path:
     """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note.
 
@@ -87,18 +87,19 @@ def build_video_note(
     tmp = Path(tempfile.mkdtemp(prefix="circle-", dir=str(work_dir) if work_dir else None))
     try:
         ass_path = tmp / "subs.ass"
+        sub_style = style or SUB_STYLES[DEFAULT_STYLE]
         ass_path.write_text(
             to_ass(
                 cues,
                 width=size,
                 height=size,
                 accent=_rgb(accent),
-                size=style.size,
-                outline=style.outline,
-                margin_v=style.margin_v,
-                uppercase=style.uppercase,
-                alignment=style.position,
-                keywords_only=style.keywords_only,
+                size=sub_style.size,
+                outline=sub_style.outline,
+                margin_v=sub_style.margin_v,
+                uppercase=sub_style.uppercase,
+                alignment=sub_style.position,
+                keywords_only=sub_style.keywords_only,
             )
         )
         frame_path = render_frame(

@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from .broadcast import Broadcast
 from .cards.render import render_deck as render_cards
 from .cards.themes import DEFAULT_THEME
 from .circle.render import build_video_note, probe
-from .circle.subs import Cue, make_cues
+from .circle.subs import Cue, SubStyle, make_cues
 from .circle.transcribe import Transcriber, get_transcriber
 from .config import Settings
 from .errorlog import ErrorLog
@@ -102,7 +103,7 @@ def build_carousel(
     *,
     out_dir: Path,
     theme: str = DEFAULT_THEME,
-    blocked_check=None,
+    blocked_check: Callable[[str], bool] | None = None,
     handle: str = "@cardbot",
     with_watermark: bool = True,
     min_chars: int = 180,
@@ -216,15 +217,12 @@ def build_circle(
     size: int = 640,
     max_seconds: float = 60.0,
     work_dir: Path | None = None,
-    style=None,
+    style: SubStyle | None = None,
 ) -> CircleResult:
     words = transcriber.words(source)
     cues = make_cues(words)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"circle-{frame}.mp4"
-    kwargs = {}
-    if style is not None:
-        kwargs["style"] = style
     build_video_note(
         source,
         out_path,
@@ -235,7 +233,7 @@ def build_circle(
         size=size,
         max_seconds=max_seconds,
         work_dir=work_dir,
-        **kwargs,
+        style=style,
     )
     return CircleResult(out_path, cues, frame, " ".join(word.text for word in words))
 
@@ -278,7 +276,9 @@ def build_circle_segments(
             length=length,
         )
         results.append(
-            CircleResult(out_path, cues, frame, " ".join(w.text for w in segment_words))
+            CircleResult(
+                out_path, tuple(cues), frame, " ".join(w.text for w in segment_words)
+            )
         )
     return results
 
@@ -326,7 +326,7 @@ class App:
     brand_store: BrandStore | None = None
     nudges_store: Nudges | None = None
     guard: Guard = field(default_factory=Guard)
-    extra: dict = field(default_factory=dict)
+    extra: dict[str, object] = field(default_factory=dict)
 
     @property
     def handle(self) -> str:
@@ -408,7 +408,7 @@ class App:
         base.mkdir(parents=True, exist_ok=True)
         return base
 
-    def media_info(self, path: Path) -> dict:
+    def media_info(self, path: Path) -> dict[str, object]:
         return probe(path)
 
     @classmethod

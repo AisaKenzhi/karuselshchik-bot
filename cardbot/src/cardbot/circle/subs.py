@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 MAX_WORDS = 3
@@ -237,7 +238,7 @@ def to_ass(
     return header + "\n".join(events) + ("\n" if events else "")
 
 
-def shift_cues(cues: list[Cue], delta: float) -> list[Cue]:
+def shift_cues(cues: Sequence[Cue], delta: float) -> list[Cue]:
     """Сдвигает все тайминги субтитров — для сегмента длинного видео."""
     return [
         Cue(
@@ -252,7 +253,7 @@ def shift_cues(cues: list[Cue], delta: float) -> list[Cue]:
     ]
 
 
-def slice_words(words: list[Word], start: float, end: float) -> list[Word]:
+def slice_words(words: Sequence[Word], start: float, end: float) -> list[Word]:
     """Слова, попадающие в [start, end), пересчитанные в локальное время сегмента."""
     out = []
     for word in words:

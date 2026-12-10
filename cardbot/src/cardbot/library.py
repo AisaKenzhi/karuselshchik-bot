@@ -87,7 +87,10 @@ class Library:
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (user_id, title[:120], theme, json.dumps(list(file_ids)), moment, dir),
             )
-            return int(cursor.lastrowid)
+            rowid = cursor.lastrowid
+            if rowid is None:  # pragma: no cover - sqlite всегда отдаёт rowid
+                raise RuntimeError("sqlite не вернул rowid")
+            return int(rowid)
 
     def find_by_file_id(self, file_id: str) -> int | None:
         """id карусели по file_id одной из карточек — для жалоб и модерации."""
