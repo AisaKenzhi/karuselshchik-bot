@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -115,6 +116,10 @@ def recognize(image: Path | str) -> str:
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
+            # tesseract по умолчанию порождает 4 OpenMP-потока; бот обрабатывает
+            # запросы параллельно, и потоки конкурируют друг с другом — wall time
+            # растёт в разы. Один поток честнее и в сумме быстрее.
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
         )
     except subprocess.TimeoutExpired as exc:
         raise OcrError("распознавание заняло слишком много времени") from exc
