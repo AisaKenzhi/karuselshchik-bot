@@ -41,8 +41,9 @@ def test_wrong_key_fails(tmp_path):
     encrypted = tmp_path / "enc"
     encrypt_file(source, encrypted, KEY)
     import pytest
+    from cryptography.fernet import InvalidToken
 
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidToken):
         decrypt_file(encrypted, tmp_path / "dec", generate_key())
 
 
