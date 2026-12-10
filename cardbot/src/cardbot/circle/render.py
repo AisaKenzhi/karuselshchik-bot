@@ -71,10 +71,16 @@ def build_video_note(
     size: int = 640,
     max_seconds: float = 60.0,
     work_dir: Path | None = None,
+    offset: float = 0.0,
+    length: float | None = None,
 ) -> Path:
-    """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note."""
+    """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note.
+
+    offset/length — сегмент длинного видео (R5.4): субтитры при этом уже должны
+    быть в локальном времени сегмента.
+    """
     info = probe(source)
-    if info["duration"] > max_seconds + 0.5:
+    if length is None and info["duration"] > max_seconds + 0.5:
         raise VideoTooLong(info["duration"], max_seconds)
 
     tmp = Path(tempfile.mkdtemp(prefix="circle-", dir=str(work_dir) if work_dir else None))
@@ -96,6 +102,10 @@ def build_video_note(
             "-y",
             "-loglevel",
             "error",
+        ]
+        if offset > 0:
+            command += ["-ss", f"{offset:.3f}"]
+        command += [
             "-i",
             str(source),
             "-loop",
@@ -109,7 +119,7 @@ def build_video_note(
             "-map",
             "0:a?",
             "-t",
-            f"{min(info['duration'], max_seconds):.3f}",
+            f"{length if length is not None else min(info['duration'] - offset, max_seconds):.3f}",
             "-c:v",
             "libx264",
             "-preset",

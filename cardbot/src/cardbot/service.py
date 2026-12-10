@@ -224,6 +224,49 @@ def build_circle(
     return CircleResult(out_path, cues, frame, " ".join(word.text for word in words))
 
 
+def build_circle_segments(
+    source: Path,
+    plan: list[tuple[float, float]],
+    *,
+    out_dir: Path,
+    transcriber: Transcriber,
+    frame: str = "ring",
+    handle: str = "@cardbot",
+    accent: str = CIRCLE_ACCENT,
+    size: int = 640,
+    work_dir: Path | None = None,
+) -> list[CircleResult]:
+    """R5.4: длинное видео → несколько кружков. Речь распознаётся один раз."""
+    from .circle.render import build_video_note as render_note
+    from .circle.subs import make_cues as build_cues
+    from .circle.subs import shift_cues, slice_words
+
+    words = transcriber.words(source)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+    for index, (offset, length) in enumerate(plan):
+        segment_words = slice_words(words, offset, offset + length)
+        cues = shift_cues(build_cues(segment_words), 0.0)
+        out_path = out_dir / f"circle-{frame}-{index + 1}.mp4"
+        render_note(
+            source,
+            out_path,
+            cues,
+            frame=frame,
+            accent=accent,
+            handle=handle,
+            size=size,
+            max_seconds=length + 1,
+            work_dir=work_dir,
+            offset=offset,
+            length=length,
+        )
+        results.append(
+            CircleResult(out_path, cues, frame, " ".join(w.text for w in segment_words))
+        )
+    return results
+
+
 def cleanup(directory: Path) -> None:
     shutil.rmtree(directory, ignore_errors=True)
 

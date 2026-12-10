@@ -1282,6 +1282,90 @@ async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
     await callback.answer("Возврат отправлен.")
 
 
+@router.callback_query(F.data == "circle:split")
+async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, bot: Bot) -> None:
+    """R5.4: нарезка подтверждена — транскрибация один раз, рендер по сегментам."""
+    data = await state.get_data()
+    file_id = data.get("split_file_id")
+    duration = float(data.get("split_duration") or 0)
+    if not file_id or duration <= 0:
+        await callback.answer("Видео уже не актуально — пришли его снова.", show_alert=True)
+        return
+    user_id = callback.from_user.id
+    if app.guard.busy(user_id):
+        await callback.answer("Твой кружок ещё собирается — дождись его.", show_alert=True)
+        return
+
+    from .circle.clip import split_plan
+    from .service import build_circle_segments
+
+    plan = split_plan(duration, app.settings.max_circle_seconds)
+    total = len(plan)
+    await callback.message.edit_text(f"⏳ Нарезаю на {total} кружка. Скачиваю видео…")
+    await callback.answer()
+    work = app.work_dir(user_id, "circle-split")
+    source = work / "source.mp4"
+    await bot.download(file_id, destination=source)
+
+    try:
+        async with app.guard.heavy(user_id):
+            # квота за весь объём сразу: честно сказать «не хватит» до работы
+            peeked = app.quota.peek(user_id)
+            if not peeked.allowed:
+                cleanup(work)
+                await _refuse_quota(callback.message, peeked, app)
+                return
+            await callback.message.edit_text(
+                f"🎧 Распознаю речь один раз — дальше рендер {total} кружков…"
+            )
+            started = time.perf_counter()
+            results = await asyncio.to_thread(
+                build_circle_segments,
+                source,
+                plan,
+                out_dir=work,
+                transcriber=app.make_transcriber(),
+                frame="ring",
+                handle=app.handle,
+                accent=CIRCLE_ACCENT,
+                size=app.settings.circle_size,
+                work_dir=app.settings.work_dir,
+            )
+            app.metrics.timing("circle", (time.perf_counter() - started) * 1000)
+    except Overloaded as exc:
+        cleanup(work)
+        await callback.message.edit_text(
+            f"Очередь на кружки занята — попробуй через минуту.{_queue_hint(exc)}"
+        )
+        return
+    except (VideoNoteError, TranscriberUnavailable) as exc:
+        log.warning("circle split failed: %s", exc)
+        cleanup(work)
+        await callback.message.edit_text("Не смог нарезать видео. Пришли другой ролик.")
+        return
+
+    sent = 0
+    for index, result in enumerate(results):
+        quota = app.quota.consume(quota_key(callback))
+        if not quota.allowed:
+            await callback.message.answer(
+                f"Лимит исчерпан на {index + 1}-м кружке — отправил {sent} из {total}."
+            )
+            break
+        await bot.send_video_note(
+            callback.message.chat.id,
+            video_note=FSInputFile(result.video),
+        )
+        sent += 1
+        app.metrics.bump_day(MATERIAL)
+    if sent == total:
+        await callback.message.edit_text(
+            f"✅ Готово: {total} кружка из одного видео, тайминги исходные."
+        )
+    cleanup(work)
+    await state.update_data(split_file_id=None, split_duration=None)
+
+
 @router.callback_query(F.data == "menu:home")
 async def on_home(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     await state.clear()
@@ -2058,9 +2142,32 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         )
         return
     if media.duration and media.duration > app.settings.max_circle_seconds:
+        # R5.4: длинное видео не отвергаем — предлагаем нарезку на кружки
+        cap = app.settings.max_circle_seconds * 10  # больше 10 минут всё равно не тянем
+        if media.duration <= cap:
+            from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+            from .circle.clip import split_plan
+
+            plan = split_plan(float(media.duration), app.settings.max_circle_seconds)
+            await state.update_data(
+                split_file_id=media.file_id, split_duration=float(media.duration)
+            )
+            builder = InlineKeyboardBuilder()
+            builder.button(
+                text=f"✂️ Нарезать на {len(plan)} кружка", callback_data="circle:split"
+            )
+            builder.button(text="Отмена", callback_data="menu:home")
+            builder.adjust(1)
+            await message.answer(
+                f"Видео {media.duration} с — длиннее минуты. Могу нарезать на "
+                f"{len(plan)} кружка с исходными таймингами; лимит спишется за каждый.",
+                reply_markup=builder.as_markup(),
+            )
+            return
         await message.answer(
             f"Слишком длинное видео: {media.duration} с. Нужно до "
-            f"{int(app.settings.max_circle_seconds)} секунд."
+            f"{int(app.settings.max_circle_seconds)} секунд — или нарежь сам."
         )
         return
     if not await _require_subscription(message, app, bot):

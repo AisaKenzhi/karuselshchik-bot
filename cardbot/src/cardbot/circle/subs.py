@@ -181,3 +181,30 @@ def to_ass(
             f"{{\\fad({FADE},{FADE})}}{text}"
         )
     return header + "\n".join(events) + ("\n" if events else "")
+
+
+def shift_cues(cues: list[Cue], delta: float) -> list[Cue]:
+    """Сдвигает все тайминги субтитров — для сегмента длинного видео."""
+    return [
+        Cue(
+            max(0.0, cue.start + delta),
+            max(0.0, cue.end + delta),
+            tuple(
+                Word(w.text, max(0.0, w.start + delta), max(0.0, w.end + delta))
+                for w in cue.words
+            ),
+        )
+        for cue in cues
+    ]
+
+
+def slice_words(words: list[Word], start: float, end: float) -> list[Word]:
+    """Слова, попадающие в [start, end), пересчитанные в локальное время сегмента."""
+    out = []
+    for word in words:
+        if word.end <= start or word.start >= end:
+            continue
+        out.append(
+            Word(word.text, max(0.0, word.start - start), min(end, word.end) - start)
+        )
+    return out
