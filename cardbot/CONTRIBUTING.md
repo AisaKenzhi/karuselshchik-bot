@@ -17,17 +17,36 @@ cp .env.example .env        # BOT_TOKEN от @BotFather
 
 ```bash
 .venv/bin/ruff check src tests
-.venv/bin/python -m pytest -q -m "not slow"     # быстрые, ~40 секунд
-.venv/bin/python -m pytest -q -rs               # всё, включая ffmpeg/whisper, ~2 минуты
+.venv/bin/ruff check src tests
+TESSDATA_PREFIX=~/.tessdata .venv/bin/python -m pytest -m fast -q -n 8 --dist load   # быстрые, ~23 секунд
+TESSDATA_PREFIX=~/.tessdata .venv/bin/python -m pytest -q -n 8 --dist load           # всё, ~1.5 минуты
 ```
 
-CI гоняет то же самое и порог покрытия 80 % для `service.py`, `sources.py`, `quota.py`, `limits.py`.
+Маркеры: `fast` ставится автоматически всем тестам, `slow` — осознанно тяжёлые (деплой-песочница),
+`bench` — замеры железа/модели whisper, в пер-commit прогон не входят. Локально OCR-тестам нужен
+`TESSDATA_PREFIX=~/.tessdata` (русские данные tesseract), иначе ложные падения.
+
+CI гоняет то же самое плюс `scripts/check_coverage.py` — гейт покрытия по модулям
+payments/referral/library/subscription (пороги 90/90/85/85, общий 80 %).
+
+После изменения пользовательских текстов:
+
+```bash
+.venv/bin/python scripts/i18n_scan.py   # должно быть 0: все строки — в каталоге i18n на ru/en/pl
+```
+
+Русский литерал в `answer`/`edit_text`/`reply` не пройдёт CI — ратчет-тест в `test_i18n.py`
+заперт на нуле. Новая строка = ключ в `STRINGS` (`src/cardbot/i18n.py`) с переводами на en/pl,
+в хендлере `t(_lang(app, message.from_user), "ключ", ...)`. Шаблоны — `str.format`: помни,
+что `{x[key]}` — это строковый ключ, а не переменная; вызовы функций в подстановках не работают —
+выражение выносится в kwarg.
 
 ## Правила
 
 - Новая логика — с тестом. Если тест отражает старое поведение, а задачу меняет, тест правится в
   том же коммите, и это сказано в сообщении коммита.
-- Пользовательские тексты — по-русски, коротко, с причиной отказа. Никаких «что-то пошло не так».
+- Пользовательские тексты — только через каталог i18n (ru/en/pl), коротко, с причиной отказа.
+  Никаких «что-то пошло не так».
 - Секреты только в `.env`, в репозиторий не попадают.
 - Стиль: `ruff` с настройками из `pyproject.toml`; типы — по возможности, `Any` не по умолчанию.
 - Коммит: `cardbot: что сделано` в повелительном наклонении, одна мысль на коммит.
