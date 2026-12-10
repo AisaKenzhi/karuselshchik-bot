@@ -17,6 +17,9 @@ def _app(tmp_path) -> App:
 
 
 def test_uptime_and_human_size_formatting(monkeypatch):
+    # _STARTED подменяем целым: иначе разность float с дробным хвостом времени
+    # импорта даёт 119.999… секунд вместо 120 и тест флапает «1 мин»/«2 мин».
+    monkeypatch.setattr(admin, "_STARTED", 10_000)
     monkeypatch.setattr(admin.time, "monotonic", lambda: admin._STARTED + 90061)
     assert admin.uptime() == "1 д 1 ч 1 мин"
     monkeypatch.setattr(admin.time, "monotonic", lambda: admin._STARTED + 3700)
