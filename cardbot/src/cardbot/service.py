@@ -259,11 +259,14 @@ def build_circle_segments(
     work_dir: Path | None = None,
 ) -> list[CircleResult]:
     """R5.4: длинное видео → несколько кружков. Речь распознаётся один раз."""
+    from .circle.facetrack import detect_track
     from .circle.render import build_video_note as render_note
     from .circle.subs import make_cues as build_cues
     from .circle.subs import shift_cues, slice_words
 
     words = transcriber.words(source)
+    duration = max((offset + length for offset, length in plan), default=0.0)
+    face_track = detect_track(source, duration=duration)
     out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for index, (offset, length) in enumerate(plan):
@@ -282,6 +285,7 @@ def build_circle_segments(
             work_dir=work_dir,
             offset=offset,
             length=length,
+            face_track=face_track,
         )
         results.append(
             CircleResult(

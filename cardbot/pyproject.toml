@@ -11,6 +11,7 @@ dependencies = [
     "aiogram>=3.15,<4",
     "pillow>=10.4",
     "cryptography>=42",
+    "opencv-python-headless>=4.8,<5",
 ]
 
 [project.optional-dependencies]

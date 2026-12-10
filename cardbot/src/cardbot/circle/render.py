@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 from ..errors import CardBotError
+from .facetrack import FaceTrack, crop_expressions, detect_track, escape_expression, window
 from .frames import render_frame
 from .subs import DEFAULT_STYLE, SUB_STYLES, Cue, SubStyle, to_ass
 
@@ -79,11 +80,14 @@ def build_video_note(
     style: SubStyle | None = None,
     music: Path | None = None,
     mute: bool = False,
+    track_face: bool = True,
+    face_track: FaceTrack | None = None,
 ) -> Path:
     """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note.
 
     offset/length — сегмент длинного видео (R5.4): субтитры при этом уже должны
-    быть в локальном времени сегмента.
+    быть в локальном времени сегмента. Переданный face_track всегда живёт
+    во времени исходного видео; окно сегмента вырезается здесь.
     """
     info = probe(source)
     if length is None and info["duration"] > max_seconds + 0.5:
@@ -113,9 +117,25 @@ def build_video_note(
 
         frame_index = 2 if (music is not None and not mute) else 1
         video_len = length if length is not None else min(info["duration"] - offset, max_seconds)
+        track = face_track
+        if track is None and track_face:
+            track = detect_track(source, duration=min(info["duration"], offset + video_len))
+        if track is not None and offset > 0:
+            track = window(track, offset, video_len)
+        crop_x, crop_y = crop_expressions(
+            track,
+            width=info["width"],
+            height=info["height"],
+            size=size,
+            duration=max(video_len, 0.1),
+        )
+        crop = (
+            f"crop={size}:{size}:"
+            f"{escape_expression(crop_x)}:{escape_expression(crop_y)}"
+        )
         filters = (
             f"[0:v]scale={size}:{size}:force_original_aspect_ratio=increase,"
-            f"crop={size}:{size},fps=30,ass=filename=subs.ass"
+            f"{crop},fps=30,ass=filename=subs.ass"
             + (f":fontsdir='{_escape_filter_path(FONTS_DIR)}'" if FONTS_DIR.exists() else "")
             + f"[bg];[bg][{frame_index}:v]overlay=0:0,format=yuv420p[v]"
         )
