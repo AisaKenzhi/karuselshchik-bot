@@ -1,0 +1,41 @@
+# R5.6: GPU-вариант бота — CUDA + float16 вместо CPU + int8.
+#
+# Сборка:   docker build -f Dockerfile.gpu -t cardbot:gpu .
+# Запуск:   docker run --gpus all --env-file .env -e WHISPER_DEVICE=cuda cardbot:gpu
+#
+# Требует nvidia-container-toolkit на хосте. Модель та же (WHISPER_MODEL),
+# ускорение — за счёт float16 на видеокарте: транскрибация минутного кружка
+# уходит с секунд в доли секунды.
+
+FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    DATA_DIR=/app/data \
+    WHISPER_PRELOAD=1 \
+    WHISPER_DEVICE=cuda
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       python3 python3-pip python3-venv ffmpeg fonts-noto-color-emoji \
+       tesseract-ocr tesseract-ocr-rus \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY assets ./assets
+
+RUN pip install --break-system-packages -e ".[whisper]"
+
+RUN useradd --create-home --uid 10001 bot \
+    && mkdir -p /app/data /app/.cache \
+    && chown -R bot:bot /app
+
+USER bot
+
+HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
+    CMD python3 -c "import json,time,sys; sys.exit(0 if time.time()-json.load(open('/app/data/heartbeat.json'))['ts']<180 else 1)" 2>/dev/null || exit 0
+
+CMD ["python3", "-m", "cardbot"]

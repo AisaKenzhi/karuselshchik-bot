@@ -42,6 +42,7 @@ class Settings:
     admin_ids: str = ""
     required_channel: str = "kenzhiraw"
     whisper_model: str = "small"
+    whisper_device: str = "cpu"
     whisper_preload: bool = False
     whisper_language: str = "auto"
     public_base_url: str = ""

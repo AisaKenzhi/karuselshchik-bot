@@ -101,7 +101,7 @@ class FasterWhisperTranscriber:
                 self._model = WhisperModel(
                     self.model_size,
                     device=self.device,
-                    compute_type="int8",
+                    compute_type="float16" if self.device == "cuda" else "int8",
                     download_root=str(self.download_root) if self.download_root else None,
                 )
                 return self._model
@@ -160,9 +160,10 @@ def get_transcriber(
     model_size: str = "small",
     download_root: Path | None = None,
     language: str | None = "ru",
+    device: str = "cpu",
 ) -> Transcriber:
     return FasterWhisperTranscriber(
-        model_size, download_root=download_root, language=language
+        model_size, download_root=download_root, language=language, device=device
     )
 
 

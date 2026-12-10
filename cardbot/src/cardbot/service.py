@@ -405,6 +405,7 @@ class App:
                 self.settings.whisper_model,
                 self.settings.data_dir / "models",
                 language=language,
+                device=self.settings.whisper_device,
             )
             # R5.5: кэш по хешу аудио — повторные заливки не трогают whisper
             self.transcriber = CachedTranscriber(
