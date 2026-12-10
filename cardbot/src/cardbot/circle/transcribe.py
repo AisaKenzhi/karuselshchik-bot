@@ -164,3 +164,41 @@ def get_transcriber(
     return FasterWhisperTranscriber(
         model_size, download_root=download_root, language=language
     )
+
+
+class CachedTranscriber:
+    """Кэш транскрибации по хешу аудио (R5.5).
+
+    Ключ — sha256 декодированного PCM, а не файла: одинаковая речь в разных
+    контейнерах даёт один ключ. Повторная заливка того же видео (а пользователи
+    пересылают одно и то же часто) не трогает whisper вообще.
+    """
+
+    def __init__(self, inner: Transcriber, cache_dir: Path) -> None:
+        self.inner = inner
+        self.cache_dir = cache_dir
+
+    def _key(self, pcm: np.ndarray) -> str:
+        import hashlib
+
+        return hashlib.sha256(pcm.tobytes()).hexdigest()
+
+    def words(self, path: Path) -> tuple[Word, ...]:
+        import json
+
+        pcm = decode_audio(path)
+        key = self._key(pcm)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        cached = self.cache_dir / f"{key}.json"
+        if cached.exists():
+            try:
+                payload = json.loads(cached.read_text())
+                return tuple(Word(str(t), float(a), float(b)) for t, a, b in payload)
+            except (ValueError, KeyError, TypeError):
+                cached.unlink(missing_ok=True)  # битый кэш — не судьба
+        words = self.inner.words(path)
+        payload = [[w.text, w.start, w.end] for w in words]
+        tmp = cached.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload))
+        tmp.replace(cached)
+        return tuple(words)

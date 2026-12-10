@@ -17,7 +17,7 @@ from .cards.render import render_deck as render_cards
 from .cards.themes import DEFAULT_THEME
 from .circle.render import build_video_note, probe
 from .circle.subs import Cue, SubStyle, make_cues
-from .circle.transcribe import Transcriber, get_transcriber
+from .circle.transcribe import CachedTranscriber, Transcriber, get_transcriber
 from .config import Settings
 from .errorlog import ErrorLog
 from .flags import Flags
@@ -401,10 +401,14 @@ class App:
         if self.transcriber is None:
             code = self.settings.whisper_language.strip().lower()
             language = None if code in {"", "auto", "any"} else code
-            self.transcriber = get_transcriber(
+            inner = get_transcriber(
                 self.settings.whisper_model,
                 self.settings.data_dir / "models",
                 language=language,
+            )
+            # R5.5: кэш по хешу аудио — повторные заливки не трогают whisper
+            self.transcriber = CachedTranscriber(
+                inner, self.settings.data_dir / "cache" / "transcribe"
             )
         return self.transcriber
 
