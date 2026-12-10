@@ -61,6 +61,8 @@ class Settings:
     work_ttl_hours: int = 6
     library_ttl_days: int = 30
     backup_keep: int = 7
+    backup_offsite: str = ""
+    backup_key: str = ""
     send_as_documents: bool = False
 
     @property
@@ -169,6 +171,8 @@ class Settings:
             work_ttl_hours=_int_env("WORK_TTL_HOURS", 6),
             library_ttl_days=_int_env("LIBRARY_TTL_DAYS", 30),
             backup_keep=_int_env("BACKUP_KEEP", 7),
+            backup_offsite=os.getenv("BACKUP_OFFSITE", "").strip(),
+            backup_key=os.getenv("BACKUP_ENCRYPTION_KEY", "").strip(),
             send_as_documents=_bool_env("SEND_AS_DOCUMENTS"),
         )
         return settings.validate()

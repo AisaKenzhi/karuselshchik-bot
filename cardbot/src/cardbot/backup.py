@@ -67,6 +67,8 @@ async def run_backups(
     *,
     interval: float = DEFAULT_INTERVAL,
     keep: int = DEFAULT_KEEP,
+    offsite_remote: str = "",
+    offsite_key: str = "",
 ) -> None:
     while True:
         try:
@@ -74,6 +76,15 @@ async def run_backups(
                 backup_database, db_path, backup_dir, keep=keep
             )
             log.info("backup written: %s", path)
+            if offsite_remote and offsite_key:
+                try:
+                    from .offsite import prune_remote, target_from_env, upload_backup
+
+                    target = target_from_env(offsite_remote)
+                    await asyncio.to_thread(upload_backup, path, target, offsite_key)
+                    await asyncio.to_thread(prune_remote, target)
+                except Exception:  # noqa: BLE001 - сеть отвалилась: локальная копия есть
+                    log.exception("offsite backup failed — локальная копия на месте")
         except Exception:  # noqa: BLE001 - фоновый цикл не должен умирать
             log.exception("backup failed")
         await asyncio.sleep(interval)

@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "aiogram>=3.15,<4",
     "pillow>=10.4",
+    "cryptography>=42",
 ]
 
 [project.optional-dependencies]

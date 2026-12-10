@@ -81,7 +81,11 @@ async def run() -> None:
         nudges = asyncio.create_task(run_nudges(bot, app))
         backups = asyncio.create_task(
             run_backups(
-                settings.db_path, settings.data_dir / "backups", keep=settings.backup_keep
+                settings.db_path,
+                settings.data_dir / "backups",
+                keep=settings.backup_keep,
+                offsite_remote=settings.backup_offsite,
+                offsite_key=settings.backup_key,
             )
         )
         retention = asyncio.create_task(run_retention(app.library, settings))
