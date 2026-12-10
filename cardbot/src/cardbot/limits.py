@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .errors import CardBotError
+
 import asyncio
 import fcntl
 import os
@@ -16,8 +18,10 @@ from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter
 
 
-class Overloaded(Exception):
+class Overloaded(CardBotError):
     """Нет свободных слотов, очередь полна или у человека уже идёт задача."""
+
+    user_text = "Слишком много запросов — бот перегружен. Попробуй через пару минут."
 
     def __init__(self, reason: str, waiting: int = 0) -> None:
         super().__init__(reason)

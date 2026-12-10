@@ -71,6 +71,14 @@ def _buttons(markup) -> list[str]:
     ]
 
 
+def _menu_message(sent):
+    """Сообщение меню — то, у которого есть клавиатура (новости идут без неё)."""
+    for text, markup in sent:
+        if markup is not None:
+            return text, markup
+    raise AssertionError("нет сообщения с клавиатурой")
+
+
 def test_onboarding_keyboard_adds_the_demo_button(tmp_path):
     app = _app(tmp_path)
     callbacks = _buttons(onboarding_keyboard(app, 7, "ru"))
@@ -84,12 +92,14 @@ def test_first_start_offers_the_demo_and_second_does_not(tmp_path):
     state = FakeState()
     first = FakeMessage()
     asyncio.run(on_start(first, app, state, None))
-    assert "demo:run" in _buttons(first.sent[-1][1])
-    assert "лимит не тратится" in first.sent[-1][0]
+    text, markup = _menu_message(first.sent)
+    assert "demo:run" in _buttons(markup)
+    assert "лимит не тратится" in text
 
     second = FakeMessage()
     asyncio.run(on_start(second, app, state, None))
-    assert "demo:run" not in _buttons(second.sent[-1][1])
+    text, markup = _menu_message(second.sent)
+    assert "demo:run" not in _buttons(markup)
 
 
 def test_demo_does_not_spend_the_limit(tmp_path):

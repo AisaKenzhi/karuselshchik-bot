@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 
 from cardbot.bot import addressed_to_bot, in_group, on_start, quota_key
@@ -39,10 +40,13 @@ class _State:
 
 
 def _app():
+    import tempfile
+
     settings = SimpleNamespace(
         bot_username="karuselshchik_bot",
         required_channel="",
         admins=set(),
+        db_path=Path(tempfile.mkdtemp()) / "test.sqlite3",
     )
     quota = SimpleNamespace(
         peek=lambda user_id: SimpleNamespace(

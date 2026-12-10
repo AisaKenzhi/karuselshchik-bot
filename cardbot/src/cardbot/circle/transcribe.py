@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from ..errors import CardBotError
+
 import logging
 import subprocess
 import threading
@@ -49,7 +51,8 @@ def decode_audio(path: Path) -> np.ndarray:
     return np.frombuffer(result.stdout, dtype=np.float32)
 
 
-class TranscriberUnavailable(RuntimeError):
+class TranscriberUnavailable(CardBotError, RuntimeError):
+    user_text = "Распознавание речи сейчас недоступно."
     pass
 
 

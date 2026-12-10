@@ -513,7 +513,6 @@ async def on_demo(callback: CallbackQuery, app: App, state: FSMContext, bot: Bot
     )
 
 
-@router.message(CommandStart())
 async def _send_news_once(message: Message, app: App) -> None:
     seen = SeenNews(app.settings.db_path)
     if seen.fresh(message.from_user.id, NEWS_VERSION):
@@ -527,7 +526,6 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     await state.clear()
     payload = (message.text or "").split(maxsplit=1)
     app.metrics.bump_day(START)
-    await _send_news_once(message, app)
     arg = payload[1].strip() if len(payload) == 2 else ""
     if arg.startswith("sc_"):
         from .showcase import Showcase
@@ -625,6 +623,7 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         f"{demo_line}",
         reply_markup=markup,
     )
+    await _send_news_once(message, app)
 
 
 @router.message(Command("stats"))

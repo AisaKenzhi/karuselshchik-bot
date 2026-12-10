@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from .errors import CardBotError
+
 import re
 import shutil
 import subprocess
@@ -38,7 +40,8 @@ _SIGNAL = re.compile(r"^(wi-?fi|lte|4g|5g|edge|gprs|volte|vpn|\d{1,3}%)$", re.I)
 _NOTE = re.compile(r"^(?:[·•|—–-]|\s)+$")
 
 
-class OcrError(RuntimeError):
+class OcrError(CardBotError, RuntimeError):
+    user_text = "Не получилось распознать текст на картинке."
     """Распознать не получилось: нет tesseract, таймаут, битый файл."""
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .errors import CardBotError
+
 import hashlib
 import json
 import shutil
@@ -91,7 +93,8 @@ def _cache_key(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
 
 
-class BlockedTheme(Exception):
+class BlockedTheme(CardBotError):
+    user_text = "Эта тема сейчас недоступна. Попробуй другой текст."
     """Тема заблокирована модерацией (R7.7)."""
 
     def __init__(self, theme: str) -> None:

@@ -8,13 +8,16 @@
 
 from __future__ import annotations
 
+from .errors import CardBotError
+
 import gzip
 import shutil
 import sqlite3
 from pathlib import Path
 
 
-class RestoreError(RuntimeError):
+class RestoreError(CardBotError, RuntimeError):
+    user_text = "Не получилось восстановить данные из бэкапа."
     """Снимок битый или восстанавливать его нельзя."""
 
 

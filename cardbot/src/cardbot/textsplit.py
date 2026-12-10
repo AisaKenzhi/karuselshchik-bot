@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from .errors import CardBotError
+
 import re
 from dataclasses import dataclass
 
@@ -36,8 +38,10 @@ _QUESTION_HOOKS = ("почему", "как", "зачем", "что", "сколь
 _STRONG_STARTS = ("перестань", "хватит", "не делай", "ошибк", "главн")
 
 
-class TextTooShort(ValueError):
+class TextTooShort(CardBotError, ValueError):
     """Текст короче min_chars — из него не выйдет 5 осмысленных карточек."""
+
+    user_text = "Текст слишком короткий для карусели — пришли подлиннее."
 
     def __init__(self, length: int, min_chars: int, reason: str = "") -> None:
         detail = reason or f"текст короче {min_chars} символов (получено {length})"

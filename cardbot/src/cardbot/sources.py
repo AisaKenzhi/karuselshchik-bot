@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from .errors import CardBotError
+
 import asyncio
 import hashlib
 import io
@@ -77,11 +79,13 @@ TELEGRAM_POST_RE = re.compile(
 MIN_POST_CHARS = 40
 
 
-class SourceError(RuntimeError):
+class SourceError(CardBotError, RuntimeError):
+    user_text = "Не удалось забрать текст по ссылке."
     """Ссылку или аудио не удалось превратить в текст."""
 
 
 class BlockedAddress(SourceError):
+    user_text = "Этот адрес недоступен для импорта."
     """Адрес ведёт внутрь сети — такие запросы не делаем."""
 
 

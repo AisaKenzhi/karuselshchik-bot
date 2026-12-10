@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..errors import CardBotError
+
 import json
 import shutil
 import subprocess
@@ -16,11 +18,13 @@ FFPROBE = shutil.which("ffprobe") or "ffprobe"
 FONTS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "assets" / "fonts"
 
 
-class VideoNoteError(RuntimeError):
+class VideoNoteError(CardBotError, RuntimeError):
+    user_text = "Не получилось сделать кружок из этого видео."
     pass
 
 
 class VideoTooLong(VideoNoteError):
+    user_text = "Видео слишком длинное."
     def __init__(self, duration: float, limit: float) -> None:
         super().__init__(f"видео длиннее {limit:.0f} с ({duration:.1f} с)")
         self.duration = duration
