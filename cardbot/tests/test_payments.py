@@ -86,3 +86,15 @@ def test_referral_gives_new_code_after_use(tmp_path):
     second = refs.ensure_code(1, 7)
     assert second.code != first.code
     assert not second.used
+
+
+def test_double_refund_rejected(tmp_path):
+    """Мутант 170: mark_refunded атомарен — повторный возврат отклоняется,
+    rowcount-защита от гонки работает."""
+    from cardbot.payments import Payments
+
+    payments = Payments(tmp_path / "p.sqlite3")
+    payments.record(charge_id="ch1", user_id=7, stars=100, days=30)
+    assert payments.mark_refunded("ch1") is True, "первый возврат проходит"
+    assert payments.mark_refunded("ch1") is False, "второй возврат отклонён — иначе двойная выплата"
+    assert payments.mark_refunded("несуществующий") is False

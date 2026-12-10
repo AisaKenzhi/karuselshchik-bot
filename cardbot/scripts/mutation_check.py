@@ -26,8 +26,18 @@ ROOT = Path(__file__).parent.parent
 SURVIVOR_LIMIT = 15.0  # приёмка: выживших меньше 15 %
 
 TARGETS = {
-    "quota": ["tests/test_quota.py"],
-    "payments": ["tests/test_payments.py"],
+    # все файлы, которые трогают модуль: иначе выжившие — артефакт узкой селекции,
+    # а не реальные дыры покрытия
+    "quota": [
+        "tests/test_quota.py", "tests/test_trial.py", "tests/test_packs.py",
+        "tests/test_price_cohorts.py", "tests/test_cohorts.py", "tests/test_ops.py",
+        "tests/test_users.py", "tests/test_export.py", "tests/test_admin_actions.py",
+        "tests/test_renewals.py",
+    ],
+    "payments": [
+        "tests/test_payments.py", "tests/test_price_cohorts.py", "tests/test_packs.py",
+        "tests/test_trial.py", "tests/test_renewals.py", "tests/test_cohorts.py",
+    ],
     "subscription": ["tests/test_subscription.py"],
 }
 
