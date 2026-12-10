@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS payments (
     user_id INTEGER NOT NULL,
     stars INTEGER NOT NULL,
     days INTEGER NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    refunded_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, created_at DESC);
 """
@@ -84,6 +85,40 @@ class Payments:
                 "INSERT OR IGNORE INTO payments (charge_id, user_id, stars, days, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (charge_id, user_id, stars, days, moment),
+            )
+            return cursor.rowcount == 1
+
+    def find(self, charge_id: str) -> Receipt | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT charge_id, user_id, stars, days, created_at FROM payments "
+                "WHERE charge_id = ?",
+                (charge_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return Receipt(
+            charge_id=str(row["charge_id"]),
+            user_id=int(row["user_id"]),
+            stars=int(row["stars"]),
+            days=int(row["days"]),
+            created_at=str(row["created_at"]),
+        )
+
+    def is_refunded(self, charge_id: str) -> bool:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT refunded_at FROM payments WHERE charge_id = ?", (charge_id,)
+            ).fetchone()
+        return row is not None and row["refunded_at"] is not None
+
+    def mark_refunded(self, charge_id: str, *, now: datetime | None = None) -> bool:
+        """Отмечает возврат. False — чека нет или он уже возвращён (двойной возврат)."""
+        moment = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE payments SET refunded_at = ? WHERE charge_id = ? AND refunded_at IS NULL",
+                (moment, charge_id),
             )
             return cursor.rowcount == 1
 

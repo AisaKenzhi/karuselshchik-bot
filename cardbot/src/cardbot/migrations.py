@@ -4,7 +4,8 @@
 функция (conn) -> None, применяемая по порядку. Версия 2 добавляет журнал
 действий админа, версия 3 — username и дату регистрации в таблице пользователей,
 версия 4 — таблицу банов, версия 5 — флаги функций, версия 6 — акцент
-пользователя для карточек; всё остальное создаётся через
+пользователя для карточек, версия 7 — выданные триалы, версия 8 — отметки возвратов
+в платежах; всё остальное создаётся через
 `CREATE TABLE IF NOT EXISTS`.
 """
 
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 
 Step = Callable[[sqlite3.Connection], None]
 
@@ -83,6 +84,35 @@ def _flags_table(conn: sqlite3.Connection) -> None:
     )
 
 
+def _payment_refunds(conn: sqlite3.Connection) -> None:
+    """refunded_at в payments: возврат строго один раз на чек."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS payments ("
+        " charge_id TEXT PRIMARY KEY,"
+        " user_id INTEGER NOT NULL,"
+        " stars INTEGER NOT NULL,"
+        " days INTEGER NOT NULL,"
+        " created_at TEXT NOT NULL,"
+        " refunded_at TEXT)"
+    )
+    columns = _columns(conn, "payments")
+    if "refunded_at" not in columns:
+        conn.execute("ALTER TABLE payments ADD COLUMN refunded_at TEXT")
+
+
+def _trials_table(conn: sqlite3.Connection) -> None:
+    """Выданные PRO-триалы: один раз на аккаунт, даже после /forget.
+
+    Осознанный tradeoff: таблица не входит в GDPR-стирание, потому что хранит
+    только user_id и дату выдачи — без неё триал раздаётся бесконечно.
+    """
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS trials ("
+        " user_id INTEGER PRIMARY KEY,"
+        " granted_at TEXT NOT NULL)"
+    )
+
+
 def _brand_table(conn: sqlite3.Connection) -> None:
     """Акцентный цвет пользователя; старые базы живут без него."""
     conn.execute(
@@ -99,6 +129,8 @@ STEPS: dict[int, Step] = {
     4: _bans_table,
     5: _flags_table,
     6: _brand_table,
+    7: _trials_table,
+    8: _payment_refunds,
 }
 
 

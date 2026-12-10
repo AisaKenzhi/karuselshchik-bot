@@ -306,6 +306,11 @@ def pro_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
             text=f"⭐ PRO на {settings.pro_days} дней — {settings.pro_stars} звёзд",
             callback_data="pro:buy",
         )
+    if user_id is not None and app.quota.trial_available(user_id):
+        builder.button(
+            text=f"🎁 {settings.trial_days} дня PRO бесплатно",
+            callback_data="pro:trial",
+        )
     builder.button(text="🏠 Меню", callback_data="menu:home")
     builder.adjust(1)
     return builder.as_markup()
@@ -1123,6 +1128,22 @@ async def _pro_offer(message: Message, app: App, user_id: int, *, edit: bool) ->
         await message.answer(text, reply_markup=pro_keyboard(app, user_id))
 
 
+@router.callback_query(F.data == "pro:trial")
+async def on_pro_trial(callback: CallbackQuery, app: App) -> None:
+    user_id = callback.from_user.id
+    if not app.quota.trial_available(user_id):
+        await callback.answer("Триал уже был использован.", show_alert=True)
+        return
+    until = app.quota.grant_trial(user_id, days=app.settings.trial_days)
+    _audit(app, user_id, "trial", user_id, f"до {until:%d.%m.%Y}")
+    await callback.message.edit_text(
+        f"🎁 Триал активирован: PRO до {until:%d.%m.%Y}.\n"
+        "Без лимита на карусели и кружки, без подписи на карточках.",
+        reply_markup=menu_keyboard(app),
+    )
+    await callback.answer("Приятной работы!")
+
+
 @router.callback_query(F.data == "pro:buy")
 async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
     settings = app.settings
@@ -1175,6 +1196,40 @@ async def on_paid(message: Message, app: App) -> None:
         parse_mode="HTML",
         reply_markup=menu_keyboard(app),
     )
+
+
+@router.callback_query(F.data.startswith("adm:refund:"))
+async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
+    if not admin.is_admin(app, callback.from_user.id):
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    charge_id = callback.data.removeprefix("adm:refund:")
+    receipt = app.payments.find(charge_id)
+    if receipt is None:
+        await callback.answer("Чек не найден.", show_alert=True)
+        return
+    if app.payments.is_refunded(charge_id):
+        await callback.answer("Этот чек уже возвращён.", show_alert=True)
+        return
+    try:
+        await bot.refund_star_payment(
+            user_id=receipt.user_id, telegram_payment_charge_id=charge_id
+        )
+    except Exception as exc:
+        log.warning("refund failed for %s: %s", charge_id, exc)
+        await callback.answer(f"Telegram отклонил возврат: {exc}", show_alert=True)
+        return
+    if not app.payments.mark_refunded(charge_id):
+        await callback.answer("Гонка: чек уже отмечен возвращённым.", show_alert=True)
+        return
+    _audit(app, callback.from_user.id, "refund", receipt.user_id, f"{receipt.stars} ⭐")
+    screen = admin.money(app)
+    await callback.message.edit_text(
+        f"↩️ Возврат выполнен: {receipt.stars} ⭐ пользователю {receipt.user_id}.\n\n"
+        + screen.text,
+        reply_markup=admin_keyboard(screen),
+    )
+    await callback.answer("Возврат отправлен.")
 
 
 @router.callback_query(F.data == "menu:home")

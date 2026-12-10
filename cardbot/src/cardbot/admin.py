@@ -408,7 +408,14 @@ def money(app: App) -> Screen:
         f"Тариф PRO: {app.settings.pro_days} дней за {app.settings.pro_stars} ⭐",
         f"Реферал даёт {app.settings.referral_days} дней PRO обоим.",
     ]
-    rows = (
+    refund_rows = []
+    for receipt in receipts:
+        if not app.payments.is_refunded(receipt.charge_id):
+            refund_rows.append(
+                (Button(f"↩️ Возврат {receipt.user_id} · {receipt.stars} ⭐",
+                        f"adm:refund:{receipt.charge_id}"),)
+            )
+    rows = tuple(refund_rows) + (
         (Button(REFRESH, "adm:money"), Button("📤 CSV", "adm:csv")),
         (Button("🏠 Обзор", "adm:overview"),),
     )

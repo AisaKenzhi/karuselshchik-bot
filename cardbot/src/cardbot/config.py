@@ -32,6 +32,7 @@ class Settings:
     pro_daily_limit: int = 200
     pro_code: str = ""
     pro_days: int = 30
+    trial_days: int = 3
     pro_stars: int = 100
     referral_days: int = 7
     reminder_hours: int = 24
@@ -139,6 +140,7 @@ class Settings:
             pro_daily_limit=_int_env("PRO_DAILY_LIMIT", 200),
             pro_code=os.getenv("PRO_CODE", "").strip(),
             pro_days=_int_env("PRO_DAYS", 30),
+            trial_days=_int_env("TRIAL_DAYS", 3),
             pro_stars=_int_env("PRO_STARS", 100),
             referral_days=_int_env("REFERRAL_DAYS", 7),
             reminder_hours=_int_env("REMINDER_HOURS", 24),

@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS bans (
     ts TEXT NOT NULL,
     reason TEXT
 );
+CREATE TABLE IF NOT EXISTS trials (
+    user_id INTEGER PRIMARY KEY,
+    granted_at TEXT NOT NULL
+);
 """
 
 
@@ -164,6 +168,28 @@ class QuotaStore:
         until = base + timedelta(days=days)
         self.set_plan(user_id, PRO, until=until)
         return until
+
+    def trial_available(self, user_id: int) -> bool:
+        """Триал доступен, если пользователь его никогда не брал и сейчас не PRO."""
+        if self.plan(user_id) == PRO:
+            return False
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM trials WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return row is None
+
+    def grant_trial(self, user_id: int, days: int = 3, now: datetime | None = None) -> datetime:
+        """Выдаёт триал-PRO строго один раз; повторный вызов — исключение."""
+        moment = now or datetime.now(UTC)
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO trials (user_id, granted_at) VALUES (?, ?)",
+                (user_id, moment.isoformat(timespec="seconds")),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("триал уже был выдан этому пользователю")
+        return self.extend_pro(user_id, days, now=moment)
 
     def limit_for(self, plan: str) -> int:
         return self.pro_limit if plan == PRO else self.free_limit
