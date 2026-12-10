@@ -9,9 +9,10 @@ from __future__ import annotations
 import asyncio
 import gzip
 import logging
-import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+
+from .db import open_db
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def backup_database(
     target = folder / f"cardbot-{moment}.sqlite3.gz"
     raw = folder / f".{target.stem}.tmp"
 
-    with sqlite3.connect(source) as src, sqlite3.connect(raw) as dst:
+    with open_db(source) as src, open_db(raw) as dst:
         src.backup(dst)
 
     with raw.open("rb") as fin, gzip.open(target, "wb") as fout:

@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 import shutil
-import sqlite3
 import sys
 from pathlib import Path
+
+try:
+    from .db import DatabaseError, open_db
+except ImportError:  # прямой запуск файла как скрипта
+    from cardbot.db import DatabaseError, open_db
 
 MIN_FREE_BYTES = 200 * 1024 * 1024
 
@@ -23,9 +27,9 @@ def check(data_dir: Path | None = None) -> list[str]:
         problems.append(f"нет базы {database}")
     else:
         try:
-            with sqlite3.connect(database, timeout=5) as conn:
+            with open_db(database, timeout=5) as conn:
                 result = conn.execute("PRAGMA quick_check").fetchone()
-        except sqlite3.Error as exc:
+        except DatabaseError as exc:
             problems.append(f"база не открылась: {exc}")
         else:
             if not result or result[0] != "ok":

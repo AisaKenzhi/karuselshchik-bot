@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import gzip
 import shutil
-import sqlite3
 from pathlib import Path
 
+from .db import DatabaseError, open_db
 from .errors import CardBotError
 
 
@@ -49,12 +49,9 @@ def unpack(snapshot: Path | str, target: Path | str) -> Path:
 def check(path: Path | str) -> None:
     """PRAGMA integrity_check по распакованной базе."""
     try:
-        conn = sqlite3.connect(path)
-        try:
+        with open_db(path) as conn:
             row = conn.execute("PRAGMA integrity_check").fetchone()
-        finally:
-            conn.close()
-    except sqlite3.DatabaseError as exc:
+    except DatabaseError as exc:
         raise RestoreError(f"это не база sqlite: {exc}") from exc
     verdict = str(row[0]) if row else ""
     if verdict.lower() != "ok":

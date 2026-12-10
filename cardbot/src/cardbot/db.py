@@ -13,6 +13,10 @@ from pathlib import Path
 
 BUSY_MS = 5000
 
+# Тип ошибки хранилища экспортируем из тонкого слоя: обработчикам не нужно
+# знать, что сейчас под ним sqlite, а завтра может быть другой backend.
+DatabaseError = sqlite3.Error
+
 
 class ClosingConnection(sqlite3.Connection):
     def __exit__(self, exc_type, exc, tb):

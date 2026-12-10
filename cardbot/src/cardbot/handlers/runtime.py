@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import sqlite3
 
 from aiogram import BaseMiddleware, Router
 from aiogram.fsm.state import State, StatesGroup
@@ -11,6 +10,7 @@ from aiogram.types import (
     Message,
 )
 
+from ..db import DatabaseError
 from ..i18n import detect, t
 from ..prefs import Prefs
 from ..service import (
@@ -44,7 +44,7 @@ class TouchUsers(BaseMiddleware):
                 return None
             try:
                 app.quota.touch(user.id, user.username)
-            except sqlite3.Error:
+            except DatabaseError:
                 log.debug("не удалось записать пользователя %s", user.id, exc_info=True)
         return await handler(event, data)
 

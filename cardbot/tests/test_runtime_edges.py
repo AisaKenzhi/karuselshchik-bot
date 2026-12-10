@@ -38,7 +38,7 @@ def test_healthcheck_reports_quick_check_failure(tmp_path, monkeypatch):
         def fetchone(self):
             return ("corruption",)
 
-    monkeypatch.setattr(healthcheck.sqlite3, "connect", lambda *args, **kwargs: FakeConnection())
+    monkeypatch.setattr(healthcheck, "open_db", lambda *args, **kwargs: FakeConnection())
 
     assert any("quick_check" in problem for problem in healthcheck.check(root))
 
