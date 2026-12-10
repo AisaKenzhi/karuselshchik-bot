@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from cardbot import bot as botmod
 from cardbot.bot import Flow, _collect_album
+from cardbot.handlers import sourceops as botmod
 
 
 class _Message:

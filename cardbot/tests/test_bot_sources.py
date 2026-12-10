@@ -102,7 +102,7 @@ def test_link_is_loaded_before_showing_themes(app, monkeypatch):
         assert url == "https://example.com/post"
         return LONG_TEXT * 2
 
-    monkeypatch.setattr("cardbot.bot.fetch_article", fake_fetch)
+    monkeypatch.setattr("cardbot.handlers.sources_text.fetch_article", fake_fetch)
 
     import asyncio
 
@@ -118,7 +118,7 @@ def test_broken_link_explains_instead_of_silence(app, monkeypatch):
     async def failing_fetch(url: str) -> str:
         raise SourceError("Страница ответила кодом 404.")
 
-    monkeypatch.setattr("cardbot.bot.fetch_article", failing_fetch)
+    monkeypatch.setattr("cardbot.handlers.sources_text.fetch_article", failing_fetch)
 
     message, state = FakeMessage("https://example.com/missing"), FakeState()
     import asyncio

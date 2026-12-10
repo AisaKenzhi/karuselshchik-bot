@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from cardbot import bot as botmod
 from cardbot.bot import (
     Flow,
     on_title_next,
@@ -14,6 +13,7 @@ from cardbot.bot import (
     title_keyboard,
     title_prompt,
 )
+from cardbot.handlers import titles as botmod
 from cardbot.textsplit import TITLE_LIMIT, build_deck, custom_title, title_variants
 
 TEXT = (
