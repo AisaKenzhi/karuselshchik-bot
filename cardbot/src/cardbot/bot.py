@@ -538,8 +538,7 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         payload = verify(arg[3:], derive_key(app.settings.bot_token))
         if payload is None or not payload.startswith("showcase:"):
             await message.answer(
-                "Ссылка на витрину протухла или битая — живут они 30 дней. "
-                "Свежая подборка: /showcase",
+                t(_lang(app, message.from_user), "bot.ssylka_na_vitrinu"),
                 reply_markup=menu_keyboard(app),
             )
             return
@@ -550,7 +549,10 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         )
         if item is None:
             await message.answer(
-                "Эту карусель уже убрали из витрины.", reply_markup=menu_keyboard(app)
+                t(
+                    _lang(app, message.from_user),
+                    "bot.etu_karusel_uzhe"), reply_markup=menu_keyboard(app,
+                )
             )
             return
         await bot.send_media_group(
@@ -566,8 +568,7 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         text = decode_share_text(arg)
         if text is None:
             await message.answer(
-                "В ссылке нет читаемого текста — Telegram пропускает в неё не больше "
-                "64 символов. Пришли заметку сообщением или файлом .txt/.srt.",
+                t(_lang(app, message.from_user), "bot.v_ssylke_net"),
                 reply_markup=menu_keyboard(app),
             )
             return
@@ -575,9 +576,11 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         return
     if len(payload) == 2 and payload[1].strip() == "inline":
         await message.answer(
-            "Инлайн: в любом чате набери "
-            f"<code>@{html.escape(app.settings.bot_username)}</code> — "
-            "и выбери свою карусель из последних. Ничего искать не нужно.",
+            t(
+                _lang(app, message.from_user),
+                "bot.inlayn_v_lyubom",
+                bot_username=html.escape(app.settings.bot_username),
+            ),
             parse_mode="HTML",
             reply_markup=menu_keyboard(app),
         )
@@ -586,8 +589,7 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         activated = _activate_code(app, payload[1].strip()[4:], message.from_user.id)
         if activated is None:
             await message.answer(
-                "Код уже активирован или не существует. Без кода тоже можно: "
-                "бесплатные генерации остаются.",
+                t(_lang(app, message.from_user), "bot.kod_uzhe_aktivirovan"),
                 reply_markup=menu_keyboard(app),
             )
             return
@@ -769,7 +771,7 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
         await state.set_state(Flow.broadcast_add)
         await callback.answer()
         await callback.message.answer(
-            "📣 Пришли текст рассылки — сначала покажу превью тебе. /cancel отменяет."
+            t(_lang(app, callback.from_user), "bot.prishli_tekst_rassylki")
         )
         return
     if (callback.data or "").startswith("adm:bc:"):
@@ -788,7 +790,9 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
         await callback.answer()
         app.broadcast.start()
         people = app.quota.recipients()
-        await callback.message.answer(f"📣 Шлю {len(people)} — можно остановить кнопкой ниже.")
+        await callback.message.answer(
+            t(_lang(app, callback.from_user), "bot.shlyu_mozhno_ostanovit", total=len(people)),
+        )
         report = await broadcast.run(
             text,
             people,
@@ -909,7 +913,14 @@ async def on_admin_input(
             return
         app.quota.grant_until(target, date.fromisoformat(day))
         _audit(app, message.from_user.id, "pro_until", target, f"до {day}")
-        await message.answer(f"💎 PRO для {target} до {date.fromisoformat(day):%d.%m.%Y}.")
+        await message.answer(
+            t(
+                _lang(app, message.from_user),
+                "bot.pro_dlya_do",
+                target=target,
+                until=date.fromisoformat(day),
+            ),
+        )
     await state.clear()
 
 
@@ -1052,12 +1063,12 @@ async def on_brand_button(callback: CallbackQuery, app: App) -> None:
 
 
 @router.callback_query(F.data == "brand:accent")
-async def on_brand_accent(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_brand_accent(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     await callback.answer()
     await state.set_state(Flow.brand_accent)
     await callback.message.answer(
-        "Пришли цвет в HEX, например #FF4A2E или FF4A2E.\n"
-        "Проверю, на каких шаблонах он читается, и поставлю туда."
+        t(_lang(app, callback.from_user), "bot.prishli_cvet_v")
+
     )
 
 
@@ -1070,27 +1081,31 @@ async def on_brand_color(message: Message, app: App, state: FSMContext) -> None:
     themes = usable_themes(color)
     if not themes:
         await message.answer(
-            "Такой цвет сливается с фоном на всех шаблонах — карточки будут нечитаемы. "
-            "Выбери посветлее или потемнее."
+            t(_lang(app, message.from_user), "bot.takoy_cvet_slivaetsya")
+
         )
         return
     app.brand.set_accent(message.from_user.id, message.text or "")
     await state.clear()
     await message.answer(
-        f"Готово: #{color[0]:02X}{color[1]:02X}{color[2]:02X}.\n"
-        f"Читается на {len(themes)} из {len(THEMES)} шаблонов, там и будет; "
-        "на остальных — родной цвет.",
+        t(
+            _lang(app, message.from_user),
+            "bot.gotovo_chitaetsya_na",
+            color=color,
+            readable=len(themes),
+            total=len(THEMES),
+        ),
         reply_markup=brand_keyboard(),
     )
 
 
 @router.callback_query(F.data == "brand:logo")
-async def on_brand_logo(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_brand_logo(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     await callback.answer()
     await state.set_state(Flow.brand_logo)
     await callback.message.answer(
-        "Пришли логотип картинкой или файлом PNG (до 5 МБ).\n"
-        "Он встанет в правый нижний угол финальной карточки."
+        t(_lang(app, callback.from_user), "bot.prishli_logotip_kartinkoy")
+
     )
 
 
@@ -1120,7 +1135,7 @@ async def on_brand_logo_file(message: Message, app: App, state: FSMContext) -> N
         return
     await state.clear()
     await message.answer(
-        "Логотип сохранён — появится на финальной карточке.",
+        t(_lang(app, message.from_user), "bot.logotip_sohrann_poyavitsya"),
         reply_markup=brand_keyboard(),
     )
 
@@ -1135,7 +1150,7 @@ async def on_brand_clear(callback: CallbackQuery, app: App) -> None:
     app.brand.forget(callback.from_user.id)
     await callback.answer(t(_lang(app, callback.from_user), "bot.ubral_cvet_i"))
     await callback.message.answer(
-        "Цвет и логотип убраны, карточки снова с родным акцентом.",
+        t(_lang(app, callback.from_user), "bot.cvet_i_logotip"),
         reply_markup=brand_keyboard(),
     )
 
@@ -1172,8 +1187,8 @@ async def on_pro(message: Message, app: App) -> None:
         activated = _activate_code(app, code, message.from_user.id)
         if activated is None:
             await message.answer(
-                "Код не подошёл: он одноразовый, чужой или уже активирован. "
-                "Пришли /pro и попробуй другой."
+                t(_lang(app, message.from_user), "bot.kod_ne_podoshl")
+
             )
             return
         days, until = activated
@@ -1220,7 +1235,7 @@ async def _pro_offer(message: Message, app: App, user_id: int, *, edit: bool) ->
 async def on_renew_stop(callback: CallbackQuery, app: App) -> None:
     app.nudges.optout_renewal(callback.from_user.id)
     await callback.message.edit_text(
-        "Хорошо, напоминания выключены. Оплаченные дни PRO остаются в силе.",
+        t(_lang(app, callback.from_user), "bot.horosho_napominaniya_vyklyucheny"),
         reply_markup=menu_keyboard(app),
     )
     await callback.answer()
@@ -1383,8 +1398,13 @@ async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
     _audit(app, callback.from_user.id, "refund", receipt.user_id, f"{receipt.stars} ⭐")
     screen = admin.money(app)
     await callback.message.edit_text(
-        f"↩️ Возврат выполнен: {receipt.stars} ⭐ пользователю {receipt.user_id}.\n\n"
-        + screen.text,
+        t(
+            _lang(app, callback.from_user),
+            "bot.vozvrat_vypolnen",
+            stars=receipt.stars,
+            user_id=receipt.user_id,
+            screen_text=screen.text,
+        ),
         reply_markup=admin_keyboard(screen),
     )
     await callback.answer(t(_lang(app, callback.from_user), "bot.vozvrat_otpravlen"))
@@ -1451,7 +1471,7 @@ async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, 
     except Overloaded as exc:
         cleanup(work)
         await callback.message.edit_text(
-            f"Очередь на кружки занята — попробуй через минуту.{_queue_hint(exc)}"
+            t(_lang(app, callback.from_user), "bot.ochered_na_kruzhki2", hint=_queue_hint(exc))
         )
         return
     except (VideoNoteError, TranscriberUnavailable) as exc:
@@ -1465,7 +1485,13 @@ async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, 
         quota = app.quota.consume(quota_key(callback))
         if not quota.allowed:
             await callback.message.answer(
-                f"Лимит исчерпан на {index + 1}-м кружке — отправил {sent} из {total}."
+                t(
+                    _lang(app, callback.from_user),
+                    "bot.limit_ischerpan_na",
+                    position=index + 1,
+                    sent=sent,
+                    total=total,
+                )
             )
             break
         await bot.send_video_note(
@@ -1553,8 +1579,7 @@ async def on_showcase(message: Message, app: App, bot: Bot) -> None:
     items = [it for it in showcase.latest(5) if not mod.is_hidden(it.item_id)]
     if not items:
         await message.answer(
-            "Витрина пока пуста: собери карусель и нажми «📢 В витрину» — "
-            "твоя станет первой.",
+            t(_lang(app, message.from_user), "bot.vitrina_poka_pusta"),
             reply_markup=menu_keyboard(app),
         )
         return
@@ -1582,9 +1607,12 @@ async def on_showcase(message: Message, app: App, bot: Bot) -> None:
         share_lines.append(f"{index}. {link}")
     builder.adjust(1)
     await message.answer(
-        f"Витрина: {showcase.count()} каруселей от авторов. Понравилась — жми кнопку, "
-        "соберу твою на том же шаблоне.\n\n"
-        "Поделиться витриной (ссылки живут 30 дней):\n" + "\n".join(share_lines),
+        t(
+            _lang(app, message.from_user),
+            "bot.vitrina_karuseli_ot",
+            count=showcase.count(),
+            links="\n".join(share_lines),
+        ),
         reply_markup=builder.as_markup(),
     )
 
@@ -1602,7 +1630,11 @@ async def on_showcase_use(callback: CallbackQuery, app: App, state: FSMContext) 
     await state.update_data(theme=theme)
     await state.set_state(Flow.text)
     await callback.message.answer(
-        t(_lang(app, callback.from_user), "bot.shablon_vybran_prishli", THEMES=THEMES)
+        t(
+            _lang(app, callback.from_user),
+            "bot.shablon_vybran_prishli",
+            theme_name=THEMES[theme].name,
+        )
     )
     await callback.answer()
 
@@ -1611,7 +1643,7 @@ async def on_showcase_use(callback: CallbackQuery, app: App, state: FSMContext) 
 async def on_home(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     await state.clear()
     await callback.message.edit_text(
-        "Что делаем?", reply_markup=menu_keyboard(app)
+        t(_lang(app, callback.from_user), "bot.chto_delaem"), reply_markup=menu_keyboard(app)
     )
     await callback.answer()
 
@@ -1627,22 +1659,21 @@ async def on_cancel_cb(callback: CallbackQuery, app: App, state: FSMContext) -> 
 
 
 @router.callback_query(F.data == "menu:carousel")
-async def on_carousel_menu(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_carousel_menu(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     await state.set_state(Flow.text)
     await callback.message.edit_text(
-        "Пришли текст: заметку, пост, расшифровку голосового — или ссылку на статью.\n\n"
-        "От 40 символов. Я достану заголовок и разложу суть на 5–7 карточек, "
-        "а из короткой заметки сделаю одну карточку-цитату."
+        t(_lang(app, callback.from_user), "bot.prishli_tekst_zametku")
+
     )
     await callback.answer()
 
 
 @router.callback_query(F.data == "menu:circle")
-async def on_circle_menu(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_circle_menu(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     await state.set_state(Flow.video)
     await callback.message.edit_text(
-        "Пришли видео или кружок до 60 секунд.\n\n"
-        "Распознаю речь, наложу крупные субтитры (караоке-подсветка) и рамку."
+        t(_lang(app, callback.from_user), "bot.prishli_video_ili")
+
     )
     await callback.answer()
 
@@ -1721,9 +1752,9 @@ async def on_source_text(message: Message, app: App, state: FSMContext, bot: Bot
 
             )
             return
+        read_key = "bot.post_prochitan" if post else "bot.statya_prochitana"
         await status.edit_text(
-            f"{'Пост прочитан' if post else 'Статья прочитана'}: "
-            f"{len(text)} символов. Дальше — как с обычным текстом."
+            t(_lang(app, message.from_user), read_key, chars=len(text))
         )
         await _accept_source_text(message, app, state, text, bot, cover=cover)
         return
@@ -1764,16 +1795,18 @@ async def on_source_photo(message: Message, app: App, state: FSMContext, bot: Bo
     except (OcrError, OSError) as exc:
         log.info("ocr failed: %s", exc)
         await status.edit_text(
-            "Не получилось прочитать текст со скриншота. Пришли заметку сообщением "
-            "или картинку побольше."
+            t(_lang(app, message.from_user), "bot.ne_poluchilos_prochitat")
+
         )
         return
     if len(text) < MIN_SHORT_CHARS:
         await status.edit_text(
-            "На скриншоте почти нет текста. Пришли заметку сообщением или другой скриншот."
+            t(_lang(app, message.from_user), "bot.na_skrinshote_pochti")
         )
         return
-    await status.edit_text(f"Со скриншота прочитал {len(text.split())} слов.")
+    await status.edit_text(
+        t(_lang(app, message.from_user), "bot.so_skrinshota_prochital2", words=len(text.split())),
+    )
     await _accept_source_text(message, app, state, text, bot)
 
 
@@ -1817,8 +1850,8 @@ def _collect_album(message: Message, app: App, state: FSMContext, bot: Bot, grou
             text = "\n\n".join(dict.fromkeys(parts))
         if not text:
             await message.answer(
-                "В альбоме нет ни подписи, ни читаемого текста. Пришли текст заметки "
-                "сообщением — соберу карусель из него."
+                t(_lang(app, message.from_user), "bot.v_albome_net")
+
             )
             return
         await _accept_source_text(messages[0], app, state, text, bot)
@@ -1914,21 +1947,27 @@ async def on_source_document(
         except (OcrError, OSError) as exc:
             log.info("ocr failed: %s", exc)
             await status.edit_text(
-                "Не получилось прочитать текст с картинки. Пришли заметку сообщением."
+                t(_lang(app, message.from_user), "bot.ne_poluchilos_prochitat2")
             )
             return
         if len(text) < MIN_SHORT_CHARS:
             await status.edit_text(
-                "На картинке почти нет текста. Пришли заметку сообщением."
+                t(_lang(app, message.from_user), "bot.na_kartinke_pochti")
             )
             return
-        await status.edit_text(f"Со скриншота прочитал {len(text.split())} слов.")
+        await status.edit_text(
+            t(
+                _lang(app, message.from_user),
+                "bot.so_skrinshota_prochital",
+                words=len(text.split()),
+            ),
+        )
         await _accept_source_text(message, app, state, text, bot)
         return
     if not is_subtitle_file(name):
         await message.answer(
-            "Принимаю текст файлом в .txt, .md, .srt или .vtt — пришли такой файл "
-            "или просто вставь заметку сообщением."
+            t(_lang(app, message.from_user), "bot.prinimayu_tekst_faylom")
+
         )
         return
     if _oversized(document, app.settings):
@@ -1966,10 +2005,12 @@ async def on_source_document(
     text = parse_subtitles(raw) if suffix in {".srt", ".vtt"} else raw.strip()
     if not text:
         await status.edit_text(
-            "В файле не нашёл текста. Пришли заметку сообщением."
+            t(_lang(app, message.from_user), "bot.v_fayle_ne")
         )
         return
-    await status.edit_text(f"Из файла достал {len(text.split())} слов.")
+    await status.edit_text(
+        t(_lang(app, message.from_user), "bot.iz_fayla_dostal", words=len(text.split())),
+    )
     await _accept_source_text(message, app, state, text, bot)
 
 
@@ -1981,9 +2022,13 @@ async def on_source_voice(
     duration = getattr(media, "duration", 0) or 0
     if duration > app.settings.max_voice_seconds:
         await message.answer(
-            f"Голосовое длинное: {duration} с. Нужно до "
-            f"{int(app.settings.max_voice_seconds)} секунд — иначе заметка не влезет "
-            "в одну карусель."
+            t(
+                _lang(app, message.from_user),
+                "bot.golosovoe_dlinnoe_s",
+                duration=duration,
+                limit_seconds=int(app.settings.max_voice_seconds),
+            )
+
         )
         return
     if _oversized(media, app.settings):
@@ -2018,12 +2063,14 @@ async def on_source_voice(
     words = words if isinstance(words, tuple) else tuple(words)
     text = words_to_text(words)
     if text:
-        await status.edit_text(f"Расслышал: {len(text)} символов.")
+        await status.edit_text(
+            t(_lang(app, message.from_user), "bot.rasslyshal_simvolov", chars=len(text)),
+        )
         await _accept_source_text(message, app, state, text, bot)
     else:
         await status.edit_text(
-            "Речь не расслышал. Пришли голосовое ближе к микрофону "
-            "или просто текстом."
+            t(_lang(app, message.from_user), "bot.rech_ne_rasslyshal")
+
         )
 
 
@@ -2036,17 +2083,15 @@ async def on_share(message: Message, app: App) -> None:
         text = reply.text or reply.caption or ""
     if not text.strip():
         await message.answer(
-            "Напиши текст после команды или ответь на сообщение: "
-            "/share Пять книг о том, как начать — дам ссылку, которая сразу "
-            "открывает выбор темы."
+            t(_lang(app, message.from_user), "bot.napishi_tekst_posle")
+
         )
         return
     payload = encode_share_text(text)
     if payload is None:
         await message.answer(
-            "Текст для ссылки длинный: Telegram пропускает в неё не больше "
-            "64 символов — это примерно 45 латинских или 22 кириллических. "
-            "Такое лучше прислать сообщением, карусель соберётся сразу."
+            t(_lang(app, message.from_user), "bot.tekst_dlya_ssylki")
+
         )
         return
     link = f"https://t.me/{app.settings.bot_username}?start={payload}"
@@ -2058,13 +2103,12 @@ async def on_history(message: Message, app: App) -> None:
     items = app.library.recent(message.from_user.id, 20)
     if not items:
         await message.answer(
-            "История пуста: покажи мне заметку — и карусель появится здесь.",
+            t(_lang(app, message.from_user), "bot.istoriya_pusta_pokazhi"),
             reply_markup=menu_keyboard(app),
         )
         return
     await message.answer(
-        "Последние карусели. 📤 — переслать заново, 🗜 ZIP — файлы для загрузки в Threads/Insta.\n"
-        "Храню 20 штук, старые уходят сами.",
+        t(_lang(app, message.from_user), "bot.poslednie_karuseli_pereslat"),
         reply_markup=history_keyboard(items),
     )
 
@@ -2093,7 +2137,7 @@ async def on_find(message: Message, app: App) -> None:
     query = parts[1].strip() if len(parts) > 1 else ""
     if not query:
         await message.answer(
-            "Напиши слово после команды: /find кофе — найду карусели с ним в заголовке.",
+            t(_lang(app, message.from_user), "bot.napishi_slovo_posle"),
             reply_markup=menu_keyboard(app),
         )
         return
@@ -2182,7 +2226,9 @@ async def on_format(callback: CallbackQuery, state: FSMContext, app: App) -> Non
     await state.update_data(format=fmt)
     label, size = CARD_FORMATS[fmt]
     await callback.message.edit_reply_markup(reply_markup=themes_keyboard(fmt))
-    await callback.answer(f"Формат {label}: {size_label(size)}")
+    await callback.answer(
+        t(_lang(app, callback.from_user), "bot.format", label=label, size_text=size_label(size)),
+    )
 
 
 @router.callback_query(F.data.startswith("theme:"))
@@ -2192,7 +2238,10 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
     text = data.get("text")
     if not text:
         await callback.message.edit_text(
-            "Текст потерялся. Пришли его ещё раз.", reply_markup=menu_keyboard(app)
+            t(
+                _lang(app, callback.from_user),
+                "bot.tekst_poteryalsya_prishli"), reply_markup=menu_keyboard(app,
+            )
         )
         await callback.answer()
         return
@@ -2224,10 +2273,10 @@ async def on_title_next(callback: CallbackQuery, state: FSMContext, app: App) ->
 
 
 @router.callback_query(F.data == "title:own")
-async def on_title_own(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_title_own(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     await state.set_state(Flow.title)
     await callback.message.edit_text(
-        "Пришли свой заголовок одной строкой — до 80 символов. Длиннее обрежу с многоточием."
+        t(_lang(app, callback.from_user), "bot.prishli_svoy_zagolovok")
     )
     await callback.answer()
 
@@ -2250,7 +2299,7 @@ async def on_title_text(message: Message, app: App, state: FSMContext) -> None:
         return
     if truncated:
         await message.answer(
-            "Заголовок длиннее 80 символов — обрезал и поставил многоточие."
+            t(_lang(app, message.from_user), "bot.zagolovok_dlinnee_80")
         )
     data = await state.get_data()
     await _render_carousel(message, app, state, message.from_user.id, data, title)
@@ -2298,7 +2347,10 @@ async def _render_carousel(
     size = get_format(fmt)[1]
     if not text:
         await message.answer(
-            "Текст потерялся. Пришли его ещё раз.", reply_markup=menu_keyboard(app)
+            t(
+                _lang(app, message.from_user),
+                "bot.tekst_poteryalsya_prishli"), reply_markup=menu_keyboard(app,
+            )
         )
         return
     app.metrics.bump_day(THEME)
@@ -2336,7 +2388,7 @@ async def _render_carousel(
     except Overloaded:
         cleanup(out_dir)
         await message.answer(
-            "Сейчас собираю твою же карусель — дождись и нажми шаблон снова."
+            t(_lang(app, message.from_user), "bot.seychas_sobirayu_tvoyu")
         )
         return
     except TimeoutError:
@@ -2382,10 +2434,15 @@ async def _render_carousel(
     app.metrics.bump_day(metric_rendered(cta_variant(user_id)))
     await _thank_inviter(message, app, user_id)
     await message.answer(
-        f"Готово: {len(result.paths)} карточек {size_label(size)}, шаблон «{THEMES[theme].name}».\n"
-        f"{_quota_line(quota)}\n\n"
-        f"В инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\n"
-        "Забрать позже — /history.",
+        t(
+            _lang(app, message.from_user),
+            "bot.gotovo_kartochek_shablon",
+            cards=len(result.paths),
+            size_text=size_label(size),
+            theme_name=THEMES[theme].name,
+            quota_line=_quota_line(quota),
+            app=app,
+        ),
         reply_markup=after_carousel_keyboard(app, item_id if file_ids else None),
     )
     await state.clear()
@@ -2463,7 +2520,7 @@ async def on_music_pick(callback: CallbackQuery, app: App) -> None:
         t(
             _lang(app, callback.from_user),
             "bot.zvuk_kruzhkov_primenitsya",
-            MUSIC_LABELS=MUSIC_LABELS,
+            sound_label=MUSIC_LABELS[mode],
         ),
         reply_markup=menu_keyboard(app),
     )
@@ -2488,7 +2545,8 @@ async def on_substyle(message: Message, app: App) -> None:
         )
     builder.adjust(1)
     await message.answer(
-        "Стиль субтитров для твоих кружков:", reply_markup=builder.as_markup()
+        t(_lang(app, message.from_user), "bot.stil_subtitrov_dlya"),
+        reply_markup=builder.as_markup(),
     )
 
 
@@ -2506,7 +2564,11 @@ async def on_substyle_pick(callback: CallbackQuery, app: App) -> None:
         )
         return
     await callback.message.edit_text(
-        f"Стиль субтитров: {STYLE_LABELS.get(name, name)}. Применится к следующим кружкам.",
+        t(
+            _lang(app, callback.from_user),
+            "bot.stil_subtitrov_primenitsya",
+            style_label=STYLE_LABELS.get(name, name),
+        ),
         reply_markup=menu_keyboard(app),
     )
     await callback.answer()
@@ -2544,14 +2606,23 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
             builder.button(text="Отмена", callback_data="menu:home")
             builder.adjust(1)
             await message.answer(
-                f"Видео {media.duration} с — длиннее минуты. Могу нарезать на "
-                f"{len(plan)} кружка с исходными таймингами; лимит спишется за каждый.",
+                t(
+                    _lang(app, message.from_user),
+                    "bot.video_s_dlinnee",
+                    media=media,
+                    parts=len(plan),
+                ),
                 reply_markup=builder.as_markup(),
             )
             return
         await message.answer(
-            f"Слишком длинное видео: {media.duration} с. Нужно до "
-            f"{int(app.settings.max_circle_seconds)} секунд — или нарежь сам."
+            t(
+                _lang(app, message.from_user),
+                "bot.slishkom_dlinnoe_video",
+                media=media,
+                limit_seconds=int(app.settings.max_circle_seconds),
+            )
+
         )
         return
     if not await _require_subscription(message, app, bot):
@@ -2607,13 +2678,13 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     except Overloaded as exc:
         cleanup(work)
         await status.edit_text(
-            f"Очередь на кружки занята — попробуй через минуту.{_queue_hint(exc)}"
+            t(_lang(app, message.from_user), "bot.ochered_na_kruzhki", hint=_queue_hint(exc))
         )
         return
     except TimeoutError:
         cleanup(work)
         await status.edit_text(
-            "Не успел обработать видео за отведённое время. Пришли покороче."
+            t(_lang(app, message.from_user), "bot.ne_uspel_obrabotat")
         )
         return
     except TranscriberUnavailable as exc:
@@ -2644,12 +2715,18 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     await state.set_state(Flow.video)
 
     await status.edit_text(
-        f"Готово: {len(result.cues)} фраз субтитров. Подпись {app.handle} — в кадре."
+        t(
+            _lang(app, message.from_user),
+            "bot.gotovo_fraz_subtitrov",
+            phrases=len(result.cues),
+            app=app,
+        ),
     )
     await _send_note(message, app, result.path)
     app.metrics.bump(CIRCLE)
     await message.answer(
-        "Рамку можно поменять:", reply_markup=frames_keyboard(with_again=True)
+        t(_lang(app, message.from_user), "bot.ramku_mozhno_pomenyat"),
+        reply_markup=frames_keyboard(with_again=True)
     )
 
 
@@ -2659,7 +2736,7 @@ async def on_again(callback: CallbackQuery, app: App, state: FSMContext) -> None
     await state.update_data(text=None, cues=None, format=DEFAULT_FORMAT)
     await callback.answer()
     await callback.message.answer(
-        "Пришли новую заметку, ссылку или голосовое — соберу следующую карусель.",
+        t(_lang(app, callback.from_user), "bot.prishli_novuyu_zametku"),
         reply_markup=menu_keyboard(app, callback.from_user.id),
     )
 
@@ -2679,7 +2756,7 @@ async def on_redo(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     layout = Path(item.dir) / "deck.json" if item.dir else None
     if layout is None or not layout.exists():
         await callback.answer(
-            "Эта карусель сохранена без раскладки — собери её заново.", show_alert=True
+            t(_lang(app, callback.from_user), "bot.eta_karusel_sohranena"), show_alert=True
         )
         return
     total = len(item.file_ids)
@@ -2937,7 +3014,7 @@ async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
 @router.message()
 async def fallback(message: Message, app: App) -> None:
     await message.answer(
-        "Пришли текст (карусель) или видео (кружок) — или выбери в меню.",
+        t(_lang(app, message.from_user), "bot.prishli_tekst_karusel"),
         reply_markup=menu_keyboard(app),
     )
 
@@ -2960,8 +3037,8 @@ async def on_bot_error(event: ErrorEvent, app: App) -> bool:
     if message is not None:
         try:
             await message.answer(
-                "Что-то сломалось на моей стороне. Ошибку записал — попробуй ещё раз "
-                "или пришли другой текст."
+                t(_lang(app, message.from_user), "bot.chtoto_slomalos_na")
+
             )
         except Exception:  # noqa: BLE001 - уведомление уже после сбоя
             log.warning("could not notify user about the error")

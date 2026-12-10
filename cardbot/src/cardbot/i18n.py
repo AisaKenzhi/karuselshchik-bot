@@ -979,9 +979,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "pl": "Wideo większe niż {app.settings.max_upload_mb} MB — nie pobiorę. Przytnij do minuty.",
     },
     "bot.zvuk_kruzhkov_primenitsya": {
-        "ru": "Звук кружков: {MUSIC_LABELS[mode]}. Применится к следующим.",
-        "en": "Video note sound: {MUSIC_LABELS[mode]}. Applies to the next ones.",
-        "pl": "Dźwięk kółeczek: {MUSIC_LABELS[mode]}. Zastosuje się do następnych.",
+        "ru": "Звук кружков: {sound_label}. Применится к следующим.",
+        "en": "Video note sound: {sound_label}. Applies to the next ones.",
+        "pl": "Dźwięk kółeczek: {sound_label}. Zastosuje się do następnych.",
     },
     "bot.ne_hvatilo_materiala": {
         "ru": "Не хватило материала: {exc.reason}. Пришли заметку подробнее.",
@@ -1019,9 +1019,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "pl": "Nie udało się odczytać linku: {exc}\n\nWyślij tekst notatki wiadomością — zbuduję karuzelę.",
     },
     "bot.shablon_vybran_prishli": {
-        "ru": "Шаблон «{THEMES[theme].name}» выбран. Пришли текст — соберу такую же.",
-        "en": "Template «{THEMES[theme].name}» picked. Send text — I'll build one like it.",
-        "pl": "Szablon «{THEMES[theme].name}» wybrany. Wyślij tekst — zbuduję taką samą.",
+        "ru": "Шаблон «{theme_name}» выбран. Пришли текст — соберу такую же.",
+        "en": "Template «{theme_name}» picked. Send text — I'll build one like it.",
+        "pl": "Szablon «{theme_name}» wybrany. Wyślij tekst — zbuduję taką samą.",
     },
     "bot.gotovo_kruzhka_iz": {
         "ru": "✅ Готово: {total} кружка из одного видео, тайминги исходные.",
@@ -1132,6 +1132,116 @@ STRINGS: dict[str, dict[str, str]] = {
         "ru": "Telegram отклонил возврат: {exc}",
         "en": "Telegram rejected the refund: {exc}",
         "pl": "Telegram odrzucił zwrot: {exc}",
+    },
+    "bot.gotovo_fraz_subtitrov": {
+        "ru": "Готово: {phrases} фраз субтитров. Подпись {app.handle} — в кадре.",
+        "en": "Done: {phrases} subtitle phrases. Watermark {app.handle} — in frame.",
+        "pl": "Gotowe: {phrases} fraz napisów. Podpis {app.handle} — w kadrze.",
+    },
+    "bot.ochered_na_kruzhki": {
+        "ru": "Очередь на кружки занята — попробуй через минуту.{hint}",
+        "en": "Video note queue is busy — try in a minute.{hint}",
+        "pl": "Kolejka kółeczek zajęta — spróbuj za minutę.{hint}",
+    },
+    "bot.slishkom_dlinnoe_video": {
+        "ru": "Слишком длинное видео: {media.duration} с. Нужно до {limit_seconds} секунд — или нарежь сам.",
+        "en": "Video too long: {media.duration}s. Needs to be under {limit_seconds} seconds — trim it or send a shorter one.",
+        "pl": "Wideo za długie: {media.duration} s. Musi być do {limit_seconds} sekund — przytnij albo wyślij krótsze.",
+    },
+    "bot.video_s_dlinnee": {
+        "ru": "Видео {media.duration} с — длиннее минуты. Могу нарезать на {parts} кружка с исходными таймингами; лимит спишется за каждый.",
+        "en": "Video is {media.duration}s — over a minute. I can slice it into {parts} video notes with original timings.",
+        "pl": "Wideo ma {media.duration} s — dłużej niż minutę. Mogę pociąć na {parts} kółeczek z oryginalnymi timingami.",
+    },
+    "bot.stil_subtitrov_primenitsya": {
+        "ru": "Стиль субтитров: {style_label}. Применится к следующим кружкам.",
+        "en": "Subtitle style: {style_label}. Applies to the next video notes.",
+        "pl": "Styl napisów: {style_label}. Zastosuje się do następnych kółeczek.",
+    },
+    "bot.gotovo_kartochek_shablon": {
+        "ru": "Готово: {cards} карточек {size_text}, шаблон «{theme_name}».\n{quota_line}\n\nВ инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\nЗабрать позже — /history.",
+        "en": "Done: {cards} cards {size_text}, template «{theme_name}».\n{quota_line}\n\nInline: @{app.settings.bot_username}",
+        "pl": "Gotowe: {cards} kart {size_text}, szablon «{theme_name}».\n{quota_line}\n\nInline: @{app.settings.bot_username}",
+    },
+    "bot.format": {
+        "ru": "Формат {label}: {size_text}",
+        "en": "Format {label}: {size_text}",
+        "pl": "Format {label}: {size_text}",
+    },
+    "bot.rasslyshal_simvolov": {
+        "ru": "Расслышал: {chars} символов.",
+        "en": "Heard: {chars} characters.",
+        "pl": "Dosłyszałem: {chars} znaków.",
+    },
+    "bot.golosovoe_dlinnoe_s": {
+        "ru": "Голосовое длинное: {duration} с. Нужно до {limit_seconds} секунд — иначе заметка не влезет в одну карусель.",
+        "en": "Voice message too long: {duration}s. Needs to be under {limit_seconds} seconds — otherwise I can't hear it all.",
+        "pl": "Wiadomość głosowa za długa: {duration} s. Musi być do {limit_seconds} sekund — inaczej nie dosłyszę.",
+    },
+    "bot.iz_fayla_dostal": {
+        "ru": "Из файла достал {words} слов.",
+        "en": "Got {words} words from the file.",
+        "pl": "Wyciągnąłem {words} słów z pliku.",
+    },
+    "bot.so_skrinshota_prochital": {
+        "ru": "Со скриншота прочитал {words} слов.",
+        "en": "Read {words} words from the screenshot.",
+        "pl": "Przeczytałem {words} słów ze zrzutu ekranu.",
+    },
+    "bot.so_skrinshota_prochital2": {
+        "ru": "Со скриншота прочитал {words} слов.",
+        "en": "Read {words} words from the screenshot.",
+        "pl": "Przeczytałem {words} słów ze zrzutu ekranu.",
+    },
+    "bot.limit_ischerpan_na": {
+        "ru": "Лимит исчерпан на {position}-м кружке — отправил {sent} из {total}.",
+        "en": "Limit hit at video note {position} — sent {sent} of {total}.",
+        "pl": "Limit wyczerpany na {position}. kółeczku — wysłałem {sent} z {total}.",
+    },
+    "bot.ochered_na_kruzhki2": {
+        "ru": "Очередь на кружки занята — попробуй через минуту.{hint}",
+        "en": "Video note queue is busy — try in a minute.{hint}",
+        "pl": "Kolejka kółeczek zajęta — spróbuj za minutę.{hint}",
+    },
+    "bot.gotovo_chitaetsya_na": {
+        "ru": "Готово: #{color[0]}{color[1]}{color[2]}.\nЧитается на {readable} из {total} шаблонов, там и будет; на остальных — родной цвет.",
+        "en": "Done: #{color[0]}{color[1]}{color[2]}.\nReadable on {readable} of {total} templates — it'll be there; on others I keep the native accent.",
+        "pl": "Gotowe: #{color[0]}{color[1]}{color[2]}.\nCzytelny na {readable} z {total} szablonów — tam będzie; na pozostałych zostawiam rodzimy akcent.",
+    },
+    "bot.pro_dlya_do": {
+        "ru": "💎 PRO для {target} до {until}.",
+        "en": "💎 PRO for {target} until {until}.",
+        "pl": "💎 PRO dla {target} do {until}.",
+    },
+    "bot.shlyu_mozhno_ostanovit": {
+        "ru": "📣 Шлю {total} — можно остановить кнопкой ниже.",
+        "en": "📣 Sending to {total} — can be stopped with the button below.",
+        "pl": "📣 Wysyłam do {total} — można zatrzymać przyciskiem poniżej.",
+    },
+    "bot.inlayn_v_lyubom": {
+        "ru": "Инлайн: в любом чате набери <code>@{bot_username}</code> — и выбери свою карусель из последних. Ничего искать не нужно.",
+        "en": "Inline: in any chat type <code>@{bot_username}</code> — and pick your carousel.",
+        "pl": "Inline: w dowolnym czacie wpisz <code>@{bot_username}</code> — i wybierz swoją karuzelę.",
+    },
+    "bot.post_prochitan": {
+        "ru": "Пост прочитан: {chars} символов. Дальше — как с обычным текстом.",
+        "en": "Post read: {chars} characters. Continuing as with regular text.",
+        "pl": "Post przeczytany: {chars} znaków. Dalej — jak ze zwykłym tekstem.",
+    },
+    "bot.statya_prochitana": {
+        "ru": "Статья прочитана: {chars} символов. Дальше — как с обычным текстом.",
+        "en": "Article read: {chars} characters. Continuing as with regular text.",
+        "pl": "Artykuł przeczytany: {chars} znaków. Dalej — jak ze zwykłym tekstem.",
+    },
+    "bot.vozvrat_vypolnen": {
+        "ru": "↩️ Возврат выполнен: {stars} ⭐ пользователю {user_id}.\n\n{screen_text}",
+        "en": "↩️ Refund done: {stars} ⭐ to user {user_id}.\n\n{screen_text}",
+        "pl": "↩️ Zwrot wykonany: {stars} ⭐ użytkownikowi {user_id}.\n\n{screen_text}",
+    },
+    "bot.vitrina_karuseli_ot": {
+        "ru": "Витрина: {count} каруселей от авторов. Понравилась — жми кнопку, соберу твою на том же шаблоне.\n\nПоделиться витриной (ссылки живут 30 дней):\n{links}",
+        "en": "Showcase: {count} carousels by authors. Liked one — hit the button, I'll build yours on the same template.\n\nShare the showcase (links live 30 days):\n{links}",
+        "pl": "Witryna: {count} karuzeli od autorów. Podoba się — naciśnij przycisk, zbuduję twoją na tym samym szablonie.\n\nUdostępnij witrynę (linki żyją 30 dni):\n{links}",
     },
 }
 

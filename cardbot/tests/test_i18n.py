@@ -85,4 +85,4 @@ def test_raw_literals_ratchet():
         capture_output=True, text=True, cwd=Path(__file__).parent.parent,
     ).stdout
     total = int(out.strip().rsplit(":", 1)[1])
-    assert total <= 60, f"литералов вне каталога: {total} > 60"
+    assert total == 0, f"литералов вне каталога: {total} — все строки в каталоге"

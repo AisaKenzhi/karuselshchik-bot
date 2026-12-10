@@ -124,7 +124,7 @@ def test_own_button_asks_for_a_title_under_eighty():
     state = FakeState({"title_variants": ["Первый"]})
     callback = FakeCallback()
 
-    asyncio.run(on_title_own(callback, state))
+    asyncio.run(on_title_own(callback, state, object()))
     assert state.state == Flow.title
     assert "80" in callback.message.texts[-1]
 

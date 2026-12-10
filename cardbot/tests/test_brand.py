@@ -328,7 +328,7 @@ def test_logo_upload_and_flow_states(tmp_path):
     app = _app(tmp_path)
     state = FakeState()
     callback = FakeCallback()
-    asyncio.run(on_brand_logo(callback, state))
+    asyncio.run(on_brand_logo(callback, state, object()))
     assert state.state == Flow.brand_logo
     assert "PNG" in callback.message.texts[-1]
 
