@@ -14,6 +14,7 @@ from .bot import on_bot_error, router
 from .config import Settings
 from .limits import RetryingSession, single_instance
 from .logging_setup import setup_logging
+from .monitoring import run_error_alerts, run_heartbeat
 from .nudges import run_nudges
 from .reminders import run_reminders
 from .retention import run_retention
@@ -81,6 +82,18 @@ async def run() -> None:
             )
         )
         retention = asyncio.create_task(run_retention(app.library, settings))
+        heartbeat = asyncio.create_task(
+            run_heartbeat(settings.data_dir / "heartbeat.json")
+        )
+
+        async def alert_admins(text: str) -> None:
+            for admin_id in sorted(settings.admins):
+                try:
+                    await bot.send_message(admin_id, text)
+                except Exception:  # noqa: BLE001 - админ мог заблокировать бота
+                    logging.getLogger(__name__).info("admin alert skipped for %s", admin_id)
+
+        error_alerts = asyncio.create_task(run_error_alerts(alert_admins, app.error_spike))
         warm = asyncio.create_task(warm_transcriber(app)) if settings.whisper_preload else None
         await dispatcher.start_polling(bot, app=app)
     finally:
@@ -88,6 +101,8 @@ async def run() -> None:
         nudges.cancel()
         backups.cancel()
         retention.cancel()
+        heartbeat.cancel()
+        error_alerts.cancel()
         if warm is not None:
             warm.cancel()
         await bot.session.close()

@@ -26,6 +26,7 @@ from .library import Library
 from .limits import Guard
 from .metrics import Metrics
 from .migrations import upgrade as upgrade_schema
+from .monitoring import ErrorSpike
 from .nudges import Nudges
 from .payments import Payments
 from .quota import QuotaStore
@@ -328,6 +329,7 @@ class App:
     spam: SpamGuard = field(default_factory=SpamGuard)
     flags: Flags | None = None
     brand_store: BrandStore | None = None
+    error_spike: ErrorSpike = field(default_factory=ErrorSpike)
     nudges_store: Nudges | None = None
     guard: Guard = field(default_factory=Guard)
     extra: dict[str, object] = field(default_factory=dict)

@@ -2740,6 +2740,7 @@ async def on_bot_error(event: ErrorEvent, app: App) -> bool:
     log.exception("handler failed: %s", event.exception, exc_info=event.exception)
     app.metrics.bump(ERROR)
     app.errors.record(event.exception, where=_update_kind(event.update))
+    app.error_spike.record()
     message = getattr(event.update, "message", None)
     if message is not None:
         try:
