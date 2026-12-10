@@ -14,7 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 whisper = ["faster-whisper>=1.1"]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.7"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.7", "numpy>=1.26"]
 
 [project.scripts]
 cardbot = "cardbot.__main__:main"
