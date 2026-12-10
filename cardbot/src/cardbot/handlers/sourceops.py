@@ -153,8 +153,13 @@ async def _accept_source_text(
         quota = app.quota.consume(quota_id)
         app.metrics.bump_day(MATERIAL)
         note = ""
+    from ..workspace import brand_owner
+
+    kit = app.brand.active_kit(*brand_owner(app.teams, user.id))
+    kit_fmt = kit.fmt if kit is not None and kit.fmt else DEFAULT_FORMAT
+    pinned = kit.template if kit is not None else None
     await state.update_data(
-        text=text, format=DEFAULT_FORMAT, cover=str(cover) if cover else None
+        text=text, format=kit_fmt, cover=str(cover) if cover else None, pinned=pinned
     )
     await state.set_state(Flow.theme)
     await message.answer(
@@ -163,5 +168,5 @@ async def _accept_source_text(
         + t(lang, "theme.prompt", chars=len(text))
         + _quota_line(quota, lang=lang)
         + t(lang, "theme.formats"),
-        reply_markup=themes_keyboard(),
+        reply_markup=themes_keyboard(kit_fmt, pinned),
     )

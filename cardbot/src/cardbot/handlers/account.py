@@ -128,6 +128,7 @@ def brand_keyboard() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="🎨 Цвет", callback_data="brand:accent")
     builder.button(text="🖼 Логотип", callback_data="brand:logo")
+    builder.button(text="🗂 Киты", callback_data="menu:kits")
     builder.button(text="🗑 Убрать", callback_data="brand:clear")
     builder.button(text="⬅️ Меню", callback_data="menu:home")
     builder.adjust(1)
@@ -191,7 +192,18 @@ async def on_brand_color(message: Message, app: App, state: FSMContext) -> None:
 
         )
         return
-    app.brand.set_accent(message.from_user.id, message.text or "")
+    from .kits import editable_owner, ensure_active_kit
+
+    owner = editable_owner(app, message.from_user.id)
+    if owner is None:
+        await state.clear()
+        await message.answer(t(_lang(app, message.from_user), "kit.locked"))
+        return
+    if owner[0] == "team" or app.brand.active_kit("user", message.from_user.id) is not None:
+        kit = ensure_active_kit(app, owner[0], owner[1])
+        app.brand.set_kit_accent(kit.kit_id, message.text or "")
+    else:
+        app.brand.set_accent(message.from_user.id, message.text or "")
     await state.clear()
     await message.answer(
         t(
@@ -232,7 +244,18 @@ async def on_brand_logo_file(message: Message, app: App, state: FSMContext) -> N
     buffer = io.BytesIO()
     try:
         await message.bot.download(file_id, destination=buffer)
-        app.brand.save_logo(message.from_user.id, buffer.getvalue())
+        from .kits import editable_owner, ensure_active_kit
+
+        owner = editable_owner(app, message.from_user.id)
+        if owner is None:
+            await state.clear()
+            await message.answer(t(_lang(app, message.from_user), "kit.locked"))
+            return
+        if owner[0] == "team" or app.brand.active_kit("user", message.from_user.id) is not None:
+            kit = ensure_active_kit(app, owner[0], owner[1])
+            app.brand.save_kit_logo(kit.kit_id, buffer.getvalue())
+        else:
+            app.brand.save_logo(message.from_user.id, buffer.getvalue())
     except ValueError as exc:
         await message.answer(t(_lang(app, message.from_user), "bot.ne_poluchilos_prishli", exc=exc))
         return

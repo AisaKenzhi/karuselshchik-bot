@@ -37,6 +37,7 @@ def test_menu_has_seven_entries(app):
         "menu:ref",
         "menu:lang",
         "menu:brand",
+        "menu:team",
     ]
 
 

@@ -30,6 +30,7 @@ from ..textsplit import (
     deck_from_dict,
     deck_to_dict,
 )
+from ..workspace import brand_owner
 from .carouselops import _cover_path
 from .helpers import _remembered_id
 from .keyboards import after_carousel_keyboard, menu_keyboard
@@ -146,8 +147,8 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
             with_watermark=app.quota.plan(user_id) != Plan.PRO,
             cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
             body_size=layout.get("body_size"),
-            accent=app.brand.accent_text(user_id),
-            logo=app.brand.logo(user_id),
+            accent=app.brand.accent_text_for(*brand_owner(app.teams, user_id)),
+            logo=app.brand.logo_for(*brand_owner(app.teams, user_id)),
             background=_cover_path(data),
         )
     except (OSError, ValueError) as exc:

@@ -17,7 +17,14 @@ from aiogram.types import (
 
 from .. import admin
 from ..i18n import t
-from ..payments import STARS, pack_payload, parse_any_payload, price_for, pro_payload
+from ..payments import (
+    STARS,
+    pack_payload,
+    parse_any_payload,
+    parse_team_payload,
+    price_for,
+    pro_payload,
+)
 from ..plans import PRO_COMMAND, PaymentKind
 from ..service import (
     App,
@@ -26,6 +33,7 @@ from .admin_core import _audit, admin_keyboard
 from .helpers import _quota_line
 from .keyboards import menu_keyboard, pro_keyboard
 from .runtime import _lang, log, router
+from .teamops import settle_team_payment
 
 
 @router.message(Command("cancel"))
@@ -171,6 +179,10 @@ async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
 
 @router.pre_checkout_query()
 async def on_pre_checkout(query: PreCheckoutQuery, app: App) -> None:
+    team_parsed = parse_team_payload(query.invoice_payload)
+    if team_parsed is not None:
+        await query.answer(ok=team_parsed[0] == query.from_user.id)
+        return
     parsed = parse_any_payload(query.invoice_payload)
     if parsed is None or parsed[1] != query.from_user.id:
         await query.answer(ok=False, error_message="Счёт выставлен другому аккаунту.")
@@ -181,6 +193,10 @@ async def on_pre_checkout(query: PreCheckoutQuery, app: App) -> None:
 @router.message(F.successful_payment)
 async def on_paid(message: Message, app: App) -> None:
     payment = message.successful_payment
+    team_parsed = parse_team_payload(payment.invoice_payload)
+    if team_parsed is not None and team_parsed[0] == message.from_user.id:
+        await settle_team_payment(message, app, team_parsed)
+        return
     parsed = parse_any_payload(payment.invoice_payload)
     if parsed is None or parsed[1] != message.from_user.id:
         log.warning("payment without our payload: %s", payment.invoice_payload)

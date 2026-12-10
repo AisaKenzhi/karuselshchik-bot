@@ -43,6 +43,31 @@ def pro_payload(user_id: int, days: int) -> str:
     return f"pro:{user_id}:{days}"
 
 
+def team_payload(user_id: int, team_id: int, days: int) -> str:
+    """Счёт на команду (R6.6): платит участник, PRO получает команда."""
+    return f"tpro:{user_id}:{team_id}:{days}"
+
+
+def parse_team_payload(payload: str) -> tuple[int, int, int] | None:
+    """`tpro:user:team:days` → (user_id, team_id, days); не наш формат — None."""
+    head, _, rest = payload.partition(":")
+    if head != PaymentKind.TPRO or not rest:
+        return None
+    raw_user, _, rest = rest.partition(":")
+    raw_team, _, raw_days = rest.partition(":")
+    if not raw_days or ":" in raw_days:
+        return None
+    try:
+        user_id = int(raw_user)
+        team_id = int(raw_team)
+        days = int(raw_days)
+    except ValueError:
+        return None
+    if user_id <= 0 or team_id <= 0 or days <= 0:
+        return None
+    return user_id, team_id, days
+
+
 def parse_payload(payload: str) -> tuple[int, int] | None:
     """Возвращает (user_id, days) или None, если payload не наш."""
     head, _, rest = payload.partition(":")

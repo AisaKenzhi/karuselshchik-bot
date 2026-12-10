@@ -26,6 +26,7 @@ STORAGE_MODULES = {
     "quota.py",
     "referral.py",
     "showcase.py",
+    "teams.py",
     "whatsnew.py",
 }
 

@@ -1243,6 +1243,121 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Showcase: {count} carousels by authors. Liked one — hit the button, I'll build yours on the same template.\n\nShare the showcase (links live 30 days):\n{links}",
         "pl": "Witryna: {count} karuzeli od autorów. Podoba się — naciśnij przycisk, zbuduję twoją na tym samym szablonie.\n\nUdostępnij witrynę (linki żyją 30 dni):\n{links}",
     },
+
+    "menu.team": {
+        "ru": "👥 Команда",
+        "en": "👥 Team",
+        "pl": "👥 Zespół",
+    },
+    "team.ask_name": {
+        "ru": "Пришли название команды — одним сообщением, до 64 символов.",
+        "en": "Send the team name — one message, up to 64 characters.",
+        "pl": "Wyślij nazwę zespołu — jedną wiadomością, do 64 znaków.",
+    },
+    "team.bad_name": {
+        "ru": "Название не подошло: {exc}. Пришли другое.",
+        "en": "The name did not fit: {exc}. Send another one.",
+        "pl": "Nazwa nie pasuje: {exc}. Wyślij inną.",
+    },
+    "team.created": {
+        "ru": "Команда «{name}» создана и уже активна. Пригласи участников ссылкой.",
+        "en": "Team \"{name}\" is created and active. Invite members with the link.",
+        "pl": "Zespół \"{name}\" utworzony i aktywny. Zaproś uczestników linkiem.",
+    },
+    "team.not_member": {
+        "ru": "Вы не участник этой команды.",
+        "en": "You are not a member of this team.",
+        "pl": "Nie jesteś uczestnikiem tego zespołu.",
+    },
+    "team.no_active": {
+        "ru": "Нет активной команды — выбери её на экране /team.",
+        "en": "No active team — pick one on the /team screen.",
+        "pl": "Brak aktywnego zespołu — wybierz go na ekranie /team.",
+    },
+    "team.invite_link": {
+        "ru": (
+            "Ссылка-приглашение в «{name}»:\n{link}\n\n"
+            "Каждый, кто пройдёт по ней, станет участником. Если ссылка ушла не тем — "
+            "пересоздай её (старая перестанет работать)."
+        ),
+        "en": (
+            "Invite link to \"{name}\":\n{link}\n\n"
+            "Everyone who follows it becomes a member. If it leaks — reset it."
+        ),
+        "pl": (
+            "Link zaproszenia do \"{name}\":\n{link}\n\n"
+            "Każdy, kto go użyje, zostanie uczestnikiem."
+        ),
+    },
+    "team.owner_only": {
+        "ru": "Это может делать только владелец команды.",
+        "en": "Only the team owner can do this.",
+        "pl": "Tylko właściciel zespołu może to zrobić.",
+    },
+    "team.limit_set": {
+        "ru": "Лимит команды: {limit} в день.",
+        "en": "Team limit: {limit} per day.",
+        "pl": "Limit zespołu: {limit} dziennie.",
+    },
+    "team.left": {
+        "ru": "Ты вышел из команды. Рабочее пространство — снова личное.",
+        "en": "You left the team. Your workspace is personal again.",
+        "pl": "Wyszedłeś z zespołu. Obszar roboczy znów jest osobisty.",
+    },
+    "team.invite_dead": {
+        "ru": "Эта ссылка-приглашение больше не работает — попроси свежую.",
+        "en": "This invite link no longer works — ask for a fresh one.",
+        "pl": "Ten link zaproszenia już nie działa — poproś o nowy.",
+    },
+    "team.joined": {
+        "ru": "Добро пожаловать в «{name}»! Команда уже активна: её бренд и лимит — твои.",
+        "en": "Welcome to \"{name}\"! The team is active: its brand and limit are yours.",
+        "pl": "Witamy w \"{name}\"! Zespół jest aktywny: jego marka i limit są twoje.",
+    },
+    "team.pro_paid": {
+        "ru": (
+            "Оплата принята: PRO команды «{name}» на {days} дн., "
+            "действует до {until}. Спасибо!"
+        ),
+        "en": (
+            "Payment accepted: team PRO for \"{name}\" for {days} days, "
+            "active until {until}. Thank you!"
+        ),
+        "pl": (
+            "Płatność przyjęta: PRO zespołu \"{name}\" na {days} dni, "
+            "aktywne do {until}. Dziękujemy!"
+        ),
+    },
+    "kit.ask_name": {
+        "ru": "Пришли название кита — например, «Клиент А» или «Личный».",
+        "en": "Send the kit name — e.g. \"Client A\" or \"Personal\".",
+        "pl": "Wyślij nazwę zestawu — np. \"Klient A\" lub \"Osobisty\".",
+    },
+    "kit.created": {
+        "ru": "Кит создан. Первый кит становится активным сам.",
+        "en": "Kit created. The first kit becomes active automatically.",
+        "pl": "Zestaw utworzony. Pierwszy zestaw staje się aktywny automatycznie.",
+    },
+    "kit.deleted": {
+        "ru": "Кит «{name}» удалён.",
+        "en": "Kit \"{name}\" deleted.",
+        "pl": "Zestaw \"{name}\" usunięty.",
+    },
+    "kit.active_now": {
+        "ru": "Активный кит: «{name}».",
+        "en": "Active kit: \"{name}\".",
+        "pl": "Aktywny zestaw: \"{name}\".",
+    },
+    "kit.not_found": {
+        "ru": "Этот кит не найден или принадлежит не тебе.",
+        "en": "This kit was not found or does not belong to you.",
+        "pl": "Nie znaleziono zestawu lub nie należy do ciebie.",
+    },
+    "kit.locked": {
+        "ru": "Ты в пространстве команды — её бренд редактирует владелец команды.",
+        "en": "You are in a team workspace — its brand is edited by the team owner.",
+        "pl": "Jesteś w obszarze zespołu — jego markę edytuje właściciel zespołu.",
+    },
 }
 
 

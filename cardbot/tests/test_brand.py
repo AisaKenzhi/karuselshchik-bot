@@ -289,7 +289,7 @@ def test_brand_keyboard_has_color_logo_clear():
         for button in row
         if button.callback_data
     ]
-    assert callbacks == ["brand:accent", "brand:logo", "brand:clear", "menu:home"]
+    assert callbacks == ["brand:accent", "brand:logo", "menu:kits", "brand:clear", "menu:home"]
 
 
 def test_brand_text_shows_current_setup(tmp_path):

@@ -28,6 +28,7 @@ from ..service import (
 from ..textsplit import (
     TextTooShort,
 )
+from ..workspace import brand_owner
 from .helpers import DOC_PREFIX
 from .keyboards import menu_keyboard
 from .runtime import _blocked_check, _lang, log, router
@@ -69,8 +70,8 @@ async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
                 min_chars=app.settings.min_source_chars,
                 max_cards=min(app.settings.max_cards, 5),
                 size=(app.settings.card_width, app.settings.card_height),
-                accent=app.brand.accent_text(query.from_user.id),
-                logo=app.brand.logo(query.from_user.id),
+                accent=app.brand.accent_text_for(*brand_owner(app.teams, query.from_user.id)),
+                logo=app.brand.logo_for(*brand_owner(app.teams, query.from_user.id)),
                 blocked_check=_blocked_check(app),
             )
         except BlockedTheme:

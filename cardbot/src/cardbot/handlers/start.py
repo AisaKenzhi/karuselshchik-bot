@@ -152,6 +152,11 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
             reply_markup=menu_keyboard(app),
         )
         return
+    if len(payload) == 2 and payload[1].strip().startswith("team_"):
+        from .teamops import join_team_by_payload
+
+        if await join_team_by_payload(message, app, payload[1].strip()):
+            return
     if len(payload) == 2 and payload[1].strip().startswith("ref_"):
         activated = _activate_code(app, payload[1].strip()[4:], message.from_user.id)
         if activated is None:

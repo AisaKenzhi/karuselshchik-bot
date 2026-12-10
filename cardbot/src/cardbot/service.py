@@ -33,7 +33,9 @@ from .payments import Payments
 from .quota import QuotaStore
 from .referral import Referrals
 from .spam import SpamGuard
+from .teams import TeamStore
 from .textsplit import Deck, build_deck
+from .workspace import TeamQuota
 
 CIRCLE_ACCENT = "#B6FF3C"
 
@@ -336,6 +338,7 @@ class App:
     spam: SpamGuard = field(default_factory=SpamGuard)
     flags: Flags | None = None
     brand_store: BrandStore | None = None
+    teams_store: TeamStore | None = None
     error_spike: ErrorSpike = field(default_factory=ErrorSpike)
     nudges_store: Nudges | None = None
     guard: Guard = field(default_factory=Guard)
@@ -353,6 +356,13 @@ class App:
                 self.settings.db_path, self.settings.data_dir / "brand"
             )
         return self.brand_store
+
+    @property
+    def teams(self) -> TeamStore:
+        """Команды (B2B); создаются по требованию, тестам достаточно стабов."""
+        if self.teams_store is None:
+            self.teams_store = TeamStore(self.settings.db_path)
+        return self.teams_store
 
     @property
     def nudges(self) -> Nudges:
@@ -401,6 +411,7 @@ class App:
         self.referrals.forget(user_id)
         self.payments.forget(user_id)
         self.brand.forget(user_id)
+        self.teams.forget_user(user_id)
         if self.languages is not None:
             self.languages.forget(user_id)
 
@@ -434,10 +445,12 @@ class App:
         settings.ensure_dirs()
         upgrade_schema(settings.db_path)
         purge_work(settings.work_dir, ttl_hours=settings.work_ttl_hours)
+        teams = TeamStore(settings.db_path)
         return cls(
             settings=settings,
-            quota=QuotaStore(
+            quota=TeamQuota(
                 settings.db_path,
+                teams,
                 free_limit=settings.free_daily_limit,
                 pro_limit=settings.pro_daily_limit,
             ),
@@ -449,6 +462,7 @@ class App:
             audit=AuditLog(settings.db_path),
             flags=Flags(settings.db_path),
             brand_store=BrandStore(settings.db_path, settings.data_dir / "brand"),
+            teams_store=teams,
             guard=Guard(
                 slots=settings.heavy_slots,
                 queue=settings.queue_limit,

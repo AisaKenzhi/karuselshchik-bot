@@ -35,6 +35,7 @@ from ..textsplit import (
     TextTooShort,
     deck_to_dict,
 )
+from ..workspace import brand_owner
 from .helpers import _media_for, _purge_history, _quota_line, _remembered_id
 from .keyboards import after_carousel_keyboard, menu_keyboard
 from .runtime import _blocked_check, _lang, log
@@ -114,8 +115,8 @@ async def _render_carousel(
                 cache_dir=app.settings.data_dir / "cache",
                 cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
                 title=title,
-                accent=app.brand.accent_text(user_id),
-                logo=app.brand.logo(user_id),
+                accent=app.brand.accent_text_for(*brand_owner(app.teams, user_id)),
+                logo=app.brand.logo_for(*brand_owner(app.teams, user_id)),
                 background=_cover_path(data),
                 blocked_check=_blocked_check(app),
             )

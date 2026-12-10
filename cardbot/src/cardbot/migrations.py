@@ -6,7 +6,8 @@
 версия 4 — таблицу банов, версия 5 — флаги функций, версия 6 — акцент
 пользователя для карточек, версия 7 — выданные триалы, версия 8 — отметки возвратов
 в платежах, версия 9 — баланс пакетов генераций,
-версия 10 — ценовые когорты и зафиксированная цена; всё остальное создаётся через
+версия 10 — ценовые когорты и зафиксированная цена,
+версия 11 — команды и бренд-киты B2B-режима; всё остальное создаётся через
 `CREATE TABLE IF NOT EXISTS`.
 """
 
@@ -18,7 +19,7 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 Step = Callable[[sqlite3.Connection], None]
 
@@ -156,6 +157,48 @@ def _brand_table(conn: sqlite3.Connection) -> None:
     )
 
 
+def _team_tables(conn: sqlite3.Connection) -> None:
+    """R6.6: команды с общим счётом и лимитом, приглашения, активное пространство."""
+    conn.executescript(
+        "CREATE TABLE IF NOT EXISTS teams ("
+        " team_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " name TEXT NOT NULL,"
+        " owner_id INTEGER NOT NULL,"
+        " created TEXT NOT NULL,"
+        " pro_until TEXT,"
+        " day_limit INTEGER);"
+        "CREATE TABLE IF NOT EXISTS team_members ("
+        " team_id INTEGER NOT NULL,"
+        " user_id INTEGER NOT NULL,"
+        " role TEXT NOT NULL DEFAULT 'member',"
+        " added TEXT NOT NULL,"
+        " PRIMARY KEY (team_id, user_id));"
+        "CREATE TABLE IF NOT EXISTS team_invites ("
+        " token TEXT PRIMARY KEY,"
+        " team_id INTEGER NOT NULL,"
+        " created TEXT NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS team_usage ("
+        " team_id INTEGER NOT NULL,"
+        " day TEXT NOT NULL,"
+        " used INTEGER NOT NULL DEFAULT 0,"
+        " PRIMARY KEY (team_id, day));"
+        "CREATE TABLE IF NOT EXISTS team_active ("
+        " user_id INTEGER PRIMARY KEY,"
+        " team_id INTEGER NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS brand_kits ("
+        " kit_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " owner_kind TEXT NOT NULL,"
+        " owner_id INTEGER NOT NULL,"
+        " name TEXT NOT NULL,"
+        " accent TEXT,"
+        " logo TEXT,"
+        " template TEXT,"
+        " fmt TEXT,"
+        " active INTEGER NOT NULL DEFAULT 0,"
+        " created TEXT NOT NULL)"
+    )
+
+
 STEPS: dict[int, Step] = {
     2: _audit_table,
     3: _user_names,
@@ -166,6 +209,7 @@ STEPS: dict[int, Step] = {
     8: _payment_refunds,
     9: _pack_credits,
     10: _price_cohorts,
+    11: _team_tables,
 }
 
 

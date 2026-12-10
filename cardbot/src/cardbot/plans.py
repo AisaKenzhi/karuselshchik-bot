@@ -19,6 +19,7 @@ class PaymentKind(StrEnum):
 
     PRO = "pro"
     PACK = "pack"
+    TPRO = "tpro"
 
 
 # имя slash-команды продажи PRO — единственный владелец литерала

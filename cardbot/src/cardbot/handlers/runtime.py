@@ -63,6 +63,8 @@ class Flow(StatesGroup):
     redo = State()
     brand_accent = State()
     brand_logo = State()
+    team_name = State()
+    kit_name = State()
 
 
 GROUP_TYPES = frozenset({"group", "supergroup"})

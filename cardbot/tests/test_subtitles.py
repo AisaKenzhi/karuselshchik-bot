@@ -104,6 +104,8 @@ def _app(work):
         metrics=SimpleNamespace(bump_day=lambda kind: None),
         languages=None,
         work_dir=lambda user_id, kind: work,
+        teams=SimpleNamespace(active_team=lambda user_id: None),
+        brand=SimpleNamespace(active_kit=lambda kind, owner_id: None),
     )
 
 

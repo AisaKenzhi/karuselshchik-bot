@@ -30,6 +30,7 @@ def menu_keyboard(
     builder.button(text=t(selected, "menu.ref"), callback_data="menu:ref")
     builder.button(text=t(selected, "menu.lang"), callback_data="menu:lang")
     builder.button(text=t(selected, "menu.brand"), callback_data="menu:brand")
+    builder.button(text=t(selected, "menu.team"), callback_data="menu:team")
     if user_id is not None and admin.is_admin(app, user_id):
         builder.button(
             text=t(selected, "menu.admin"), callback_data="adm:overview"
@@ -47,10 +48,11 @@ def lang_keyboard(current: str) -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
-def themes_keyboard(fmt: str = DEFAULT_FORMAT) -> InlineKeyboardMarkup:
+def themes_keyboard(fmt: str = DEFAULT_FORMAT, pinned: str | None = None) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     for key, theme in THEMES.items():
-        builder.button(text=theme.label, callback_data=f"theme:{key}")
+        mark = "⭐ " if pinned is not None and key == pinned else ""
+        builder.button(text=f"{mark}{theme.label}", callback_data=f"theme:{key}")
     rows = [3] * (len(THEMES) // 3)
     if len(THEMES) % 3:
         rows.append(len(THEMES) % 3)

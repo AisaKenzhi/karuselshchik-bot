@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from cardbot.payments import STARS, Payments, parse_payload, pro_payload
+from cardbot.payments import (
+    STARS,
+    Payments,
+    parse_payload,
+    parse_team_payload,
+    pro_payload,
+    team_payload,
+)
 from cardbot.quota import PRO, QuotaStore
 from cardbot.referral import Referrals
 
@@ -30,6 +37,25 @@ def test_payment_is_idempotent(tmp_path):
 
 def test_stars_currency_is_xtr():
     assert STARS == "XTR"
+
+
+def test_team_payload_round_trip_and_rejects_garbage():
+    assert parse_team_payload(team_payload(7, 12, 30)) == (7, 12, 30)
+    for bad in [
+        "",
+        "tpro",
+        "tpro:7",
+        "tpro:7:12",
+        "tpro:x:12:30",
+        "tpro:7:x:30",
+        "tpro:7:12:x",
+        "tpro:0:12:30",
+        "tpro:7:0:30",
+        "tpro:7:12:0",
+        "pro:7:30",
+        "tpro:7:12:30:extra",
+    ]:
+        assert parse_team_payload(bad) is None
 
 
 def test_extend_pro_starts_from_now_and_stacks(tmp_path):

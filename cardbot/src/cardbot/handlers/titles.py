@@ -31,7 +31,10 @@ async def on_format(callback: CallbackQuery, state: FSMContext, app: App) -> Non
         return
     await state.update_data(format=fmt)
     label, size = CARD_FORMATS[fmt]
-    await callback.message.edit_reply_markup(reply_markup=themes_keyboard(fmt))
+    data = await state.get_data()
+    await callback.message.edit_reply_markup(
+        reply_markup=themes_keyboard(fmt, data.get("pinned"))
+    )
     await callback.answer(
         t(_lang(app, callback.from_user), "bot.format", label=label, size_text=size_label(size)),
     )

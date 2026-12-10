@@ -57,6 +57,8 @@ def _app() -> SimpleNamespace:
         languages=None,
         referrals=None,
         payments=None,
+        teams=SimpleNamespace(active_team=lambda user_id: None),
+        brand=SimpleNamespace(active_kit=lambda kind, owner_id: None),
     )
 
 
