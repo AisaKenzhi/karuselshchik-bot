@@ -111,7 +111,7 @@ def recognize(image: Path | str) -> str:
     source = _prepare(path)
     try:
         result = subprocess.run(
-            ["tesseract", str(source), "stdout", "-l", LANGS, "--psm", "3"],
+            ["tesseract", str(source), "stdout", "-l", LANGS, "--psm", "3"],  # noqa: S607 - системный бинарь в PATH осознанно: пути различаются между дистрибутивами
             capture_output=True,
             text=True,
             timeout=TIMEOUT,

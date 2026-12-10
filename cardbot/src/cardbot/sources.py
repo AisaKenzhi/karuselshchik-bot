@@ -466,7 +466,7 @@ def save_cover(directory: Path | str, data: bytes) -> Path:
     photo.thumbnail((COVER_STORE_PX, COVER_STORE_PX), Image.LANCZOS)
     target = Path(directory)
     target.mkdir(parents=True, exist_ok=True)
-    path = target / f"{hashlib.sha1(data).hexdigest()[:16]}.jpg"
+    path = target / f"{hashlib.sha256(data).hexdigest()[:16]}.jpg"
     photo.save(path, "JPEG", quality=88, optimize=True)
     return path
 

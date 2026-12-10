@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 def decode_audio(path: Path) -> np.ndarray:
     """Декодирует файл в моно float32 16 кГц: так faster-whisper не зависит от версии PyAV."""
     result = subprocess.run(
-        [
+        [  # noqa: S607 - системный бинарь в PATH осознанно: пути различаются между дистрибутивами
             "ffmpeg",
             "-nostdin",
             "-loglevel",

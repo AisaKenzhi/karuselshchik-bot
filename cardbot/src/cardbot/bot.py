@@ -1337,7 +1337,7 @@ async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
         await bot.refund_star_payment(
             user_id=receipt.user_id, telegram_payment_charge_id=charge_id
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - любой сбой API Telegram: лог + ответ админу
         log.warning("refund failed for %s: %s", charge_id, exc)
         await callback.answer(f"Telegram отклонил возврат: {exc}", show_alert=True)
         return
@@ -1487,7 +1487,7 @@ async def on_showcase_offer(callback: CallbackQuery, app: App) -> None:
         await callback.message.edit_reply_markup(
             reply_markup=after_carousel_keyboard(app)
         )
-    except Exception:  # noqa: BLE001 - сообщение могло устареть
+    except Exception:  # noqa: BLE001, S110 - разметка сообщения могла устареть: молча пропускаем осознанно
         pass
 
 

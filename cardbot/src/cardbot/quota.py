@@ -204,7 +204,8 @@ class QuotaStore:
     def users_total(self) -> int:
         conn = self._connect()
         try:
-            row = conn.execute(f"SELECT COUNT(*) AS n FROM ({_USER_IDS})").fetchone()
+            query = f"SELECT COUNT(*) AS n FROM ({_USER_IDS})"  # noqa: S608 — _USER_IDS статический модульный SQL, ввод через ?
+            row = conn.execute(query).fetchone()
         finally:
             conn.close()
         return int(row["n"])
@@ -217,10 +218,13 @@ class QuotaStore:
         """
         conn = self._connect()
         try:
+            join_from = (
+                f"FROM ({_USER_IDS}) AS ids LEFT JOIN users AS u ON u.user_id = ids.user_id "
+            )  # noqa: S608 — статический фрагмент, параметры через ?
             rows = conn.execute(
                 "SELECT ids.user_id AS user_id, COALESCE(u.plan, ?) AS plan "
-                f"FROM ({_USER_IDS}) AS ids LEFT JOIN users AS u ON u.user_id = ids.user_id "
-                "ORDER BY ids.user_id LIMIT ? OFFSET ?",
+                + join_from
+                + "ORDER BY ids.user_id LIMIT ? OFFSET ?",
                 (FREE, limit, max(0, offset)),
             ).fetchall()
         finally:

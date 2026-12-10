@@ -93,6 +93,24 @@ def _wrap_paragraph(
     return lines
 
 
+def _force_fit(
+    lines: list[str], fnt: ImageFont.FreeTypeFont, max_width: float
+) -> list[str]:
+    """Страховочная сеть: любая строка шире рамки режется принудительно.
+
+    Длинное слово могло проскочить путь «короткое слово + длинное»: ветка
+    разбиения в _wrap_paragraph смотрит только на пустую строку.
+    """
+    out: list[str] = []
+    for line in lines:
+        rest = line
+        while len(rest) > 1 and _measure(rest, fnt) > max_width:
+            head, rest = _split_long(rest, fnt, max_width)
+            out.append(head)
+        out.append(rest)
+    return out
+
+
 def wrap(text: str, fnt: ImageFont.FreeTypeFont, max_width: float) -> list[str]:
     """Переносит текст по словам без висячих предлогов и одинокого слова в конце.
 
@@ -105,7 +123,7 @@ def wrap(text: str, fnt: ImageFont.FreeTypeFont, max_width: float) -> list[str]:
             lines.append("")
             continue
         lines.extend(_fix_widow(_wrap_paragraph(words, fnt, max_width), fnt, max_width))
-    return lines
+    return _force_fit(lines, fnt, max_width)
 
 
 def line_height(fnt: ImageFont.FreeTypeFont, factor: float = 1.32) -> int:

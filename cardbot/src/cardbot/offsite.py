@@ -78,19 +78,19 @@ class RcloneTarget:
 
     def put(self, path: Path, remote_name: str) -> None:
         subprocess.run(
-            ["rclone", "copyto", str(path), f"{self.remote}/{remote_name}"],
+            ["rclone", "copyto", str(path), f"{self.remote}/{remote_name}"],  # noqa: S607 - системный бинарь в PATH осознанно: пути различаются между дистрибутивами
             check=True, capture_output=True,
         )
 
     def get(self, remote_name: str, target: Path) -> None:
         subprocess.run(
-            ["rclone", "copyto", f"{self.remote}/{remote_name}", str(target)],
+            ["rclone", "copyto", f"{self.remote}/{remote_name}", str(target)],  # noqa: S607 - системный бинарь в PATH осознанно: пути различаются между дистрибутивами
             check=True, capture_output=True,
         )
 
     def names(self) -> list[str]:
         result = subprocess.run(
-            ["rclone", "lsf", self.remote, "--files-only"],
+            ["rclone", "lsf", self.remote, "--files-only"],  # noqa: S607 - системный бинарь в PATH осознанно: пути различаются между дистрибутивами
             check=True, capture_output=True, text=True,
         )
         return sorted(
@@ -99,7 +99,7 @@ class RcloneTarget:
 
     def remove(self, remote_name: str) -> None:
         subprocess.run(
-            ["rclone", "deletefile", f"{self.remote}/{remote_name}"],
+            ["rclone", "deletefile", f"{self.remote}/{remote_name}"],  # noqa: S607 - системный бинарь в PATH осознанно: пути различаются между дистрибутивами
             check=True, capture_output=True,
         )
 
