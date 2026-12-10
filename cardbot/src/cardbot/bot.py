@@ -529,6 +529,37 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     app.metrics.bump_day(START)
     await _send_news_once(message, app)
     arg = payload[1].strip() if len(payload) == 2 else ""
+    if arg.startswith("sc_"):
+        from .showcase import Showcase
+        from .signing import derive_key, verify
+
+        payload = verify(arg[3:], derive_key(app.settings.bot_token))
+        if payload is None or not payload.startswith("showcase:"):
+            await message.answer(
+                "Ссылка на витрину протухла или битая — живут они 30 дней. "
+                "Свежая подборка: /showcase",
+                reply_markup=menu_keyboard(app),
+            )
+            return
+        item_id = int(payload.removeprefix("showcase:"))
+        item = next(
+            (it for it in Showcase(app.settings.db_path).latest(100) if it.item_id == item_id),
+            None,
+        )
+        if item is None:
+            await message.answer(
+                "Эту карусель уже убрали из витрины.", reply_markup=menu_keyboard(app)
+            )
+            return
+        await bot.send_media_group(
+            message.chat.id,
+            media=[InputMediaPhoto(media=fid) for fid in item.file_ids[:10]],
+        )
+        await message.answer(
+            f"Из витрины: «{item.title}». Соберу такую же — /showcase, кнопка под альбомом.",
+            reply_markup=menu_keyboard(app),
+        )
+        return
     if arg.startswith("text_"):
         text = decode_share_text(arg)
         if text is None:
@@ -1494,10 +1525,20 @@ async def on_showcase(message: Message, app: App, bot: Bot) -> None:
             text=f"🎨 Такую же: «{item.title[:30]}» ({theme_name})",
             callback_data=f"showcase:use:{item.theme}",
         )
+    # подписанные ссылки для шаринга (R9.8): TTL 30 дней, непредсказуемые
+    from .signing import derive_key, sign
+
+    key = derive_key(app.settings.bot_token)
+    share_lines = []
+    for index, item in enumerate(items, start=1):
+        token = sign(f"showcase:{item.item_id}", key)
+        link = f"https://t.me/{app.settings.bot_username}?start=sc_{token}"
+        share_lines.append(f"{index}. {link}")
     builder.adjust(1)
     await message.answer(
         f"Витрина: {showcase.count()} каруселей от авторов. Понравилась — жми кнопку, "
-        "соберу твою на том же шаблоне:",
+        "соберу твою на том же шаблоне.\n\n"
+        "Поделиться витриной (ссылки живут 30 дней):\n" + "\n".join(share_lines),
         reply_markup=builder.as_markup(),
     )
 
