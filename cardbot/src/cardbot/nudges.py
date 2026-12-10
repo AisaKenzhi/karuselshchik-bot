@@ -84,6 +84,13 @@ class Nudges:
                 " hint_theme TEXT,"
                 " hint_at TEXT)"
             )
+            columns = {
+                str(row[1]) for row in conn.execute("PRAGMA table_info(nudges)").fetchall()
+            }
+            if "renew_at" not in columns:
+                conn.execute("ALTER TABLE nudges ADD COLUMN renew_at TEXT")
+            if "renew_optout" not in columns:
+                conn.execute("ALTER TABLE nudges ADD COLUMN renew_optout INTEGER NOT NULL DEFAULT 0")
 
     def _row(self, user_id: int) -> tuple[str | None, str | None, str | None]:
         with open_db(self.path) as conn:
@@ -114,6 +121,56 @@ class Nudges:
             conn.execute(
                 "INSERT INTO nudges(user_id, weekly_at) VALUES(?, ?)"
                 " ON CONFLICT(user_id) DO UPDATE SET weekly_at = excluded.weekly_at",
+                (user_id, moment),
+            )
+
+    def renewal_opted_out(self, user_id: int) -> bool:
+        with open_db(self.path) as conn:
+            row = conn.execute(
+                "SELECT renew_optout FROM nudges WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return row is not None and int(row["renew_optout"] or 0) == 1
+
+    def optout_renewal(self, user_id: int) -> None:
+        """Пользователь отказался от напоминаний; оплаченные дни это не трогает."""
+        with open_db(self.path) as conn:
+            conn.execute(
+                "INSERT INTO nudges(user_id, renew_optout) VALUES(?, 1)"
+                " ON CONFLICT(user_id) DO UPDATE SET renew_optout = 1",
+                (user_id,),
+            )
+
+    def renewal_due(self, user_id: int, until: datetime, *, now: datetime | None = None) -> bool:
+        """Напоминание нужно, если до конца PRO ≤ 3 дней и в этот срок ещё не слали."""
+        moment = now or datetime.now(UTC)
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=UTC)
+        remaining = until - moment
+        if remaining <= timedelta(0) or remaining > timedelta(days=3):
+            return False
+        if self.renewal_opted_out(user_id):
+            return False
+        with open_db(self.path) as conn:
+            row = conn.execute(
+                "SELECT renew_at FROM nudges WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        if row is None or not row["renew_at"]:
+            return True
+        try:
+            last = datetime.fromisoformat(row["renew_at"])
+        except ValueError:
+            return True
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=UTC)
+        # не чаще раза в сутки, даже если срок всё ещё подходит
+        return moment - last >= timedelta(days=1)
+
+    def mark_renewal(self, user_id: int, *, now: datetime | None = None) -> None:
+        moment = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        with open_db(self.path) as conn:
+            conn.execute(
+                "INSERT INTO nudges(user_id, renew_at) VALUES(?, ?)"
+                " ON CONFLICT(user_id) DO UPDATE SET renew_at = excluded.renew_at",
                 (user_id, moment),
             )
 
@@ -188,6 +245,54 @@ async def send_nudges(bot: Bot, app: App, *, now: datetime | None = None) -> int
     return sent
 
 
+async def send_renewals(bot: Bot, app: App, *, now: datetime | None = None) -> int:
+    """R6.1: напоминание «PRO истекает через N дней» с кнопками продления и отказа.
+
+    Отказ — только от напоминаний: уже оплаченные дни никуда не деваются.
+    """
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+    moment = now or datetime.now(UTC)
+    horizon = (moment + timedelta(days=3)).isoformat()
+    sent = 0
+    with open_db(app.settings.db_path) as conn:
+        rows = conn.execute(
+            "SELECT user_id, plan_until FROM users WHERE plan = 'pro'"
+            " AND plan_until IS NOT NULL AND plan_until <= ?",
+            (horizon,),
+        ).fetchall()
+    for row in rows:
+        user_id = int(row["user_id"])
+        if app.quota.is_banned(user_id):
+            continue
+        try:
+            until = datetime.fromisoformat(row["plan_until"])
+        except (ValueError, TypeError):
+            continue
+        if not app.nudges.renewal_due(user_id, until, now=moment):
+            continue
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=UTC)
+        left = max(1, (until - moment).days + 1)
+        builder = InlineKeyboardBuilder()
+        builder.button(text="⭐ Продлить PRO", callback_data="menu:pro")
+        builder.button(text="Не напоминать", callback_data="pro:renewstop")
+        builder.adjust(1)
+        app.nudges.mark_renewal(user_id, now=moment)
+        try:
+            await bot.send_message(
+                user_id,
+                f"⏳ PRO истекает через {left} {_plural(left, 'день', 'дня', 'дней')}. "
+                "Продлить — одна кнопка ниже; уже оплаченные дни не пропадут.",
+                reply_markup=builder.as_markup(),
+            )
+        except Exception as exc:  # noqa: BLE001 - заблокировал бота, сеть
+            log.info("renewal reminder skipped for %s: %s", user_id, exc)
+            continue
+        sent += 1
+    return sent
+
+
 async def run_nudges(
     bot: Bot, app: App, *, interval: float = DEFAULT_INTERVAL
 ) -> None:
@@ -196,4 +301,8 @@ async def run_nudges(
             await send_nudges(bot, app)
         except Exception:  # noqa: BLE001 - фоновая задача не должна умирать
             log.exception("nudges pass failed")
+        try:
+            await send_renewals(bot, app)
+        except Exception:  # noqa: BLE001
+            log.exception("renewals pass failed")
         await asyncio.sleep(interval)

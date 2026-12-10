@@ -1128,6 +1128,16 @@ async def _pro_offer(message: Message, app: App, user_id: int, *, edit: bool) ->
         await message.answer(text, reply_markup=pro_keyboard(app, user_id))
 
 
+@router.callback_query(F.data == "pro:renewstop")
+async def on_renew_stop(callback: CallbackQuery, app: App) -> None:
+    app.nudges.optout_renewal(callback.from_user.id)
+    await callback.message.edit_text(
+        "Хорошо, напоминания выключены. Оплаченные дни PRO остаются в силе.",
+        reply_markup=menu_keyboard(app),
+    )
+    await callback.answer()
+
+
 @router.callback_query(F.data == "pro:trial")
 async def on_pro_trial(callback: CallbackQuery, app: App) -> None:
     user_id = callback.from_user.id
