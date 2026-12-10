@@ -74,6 +74,8 @@ def build_video_note(
     offset: float = 0.0,
     length: float | None = None,
     style: SubStyle | None = None,
+    music: Path | None = None,
+    mute: bool = False,
 ) -> Path:
     """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note.
 
@@ -106,12 +108,24 @@ def build_video_note(
             frame, tmp / "frame.png", size=size, accent=accent, handle=handle
         )
 
+        frame_index = 2 if (music is not None and not mute) else 1
+        video_len = length if length is not None else min(info["duration"] - offset, max_seconds)
         filters = (
             f"[0:v]scale={size}:{size}:force_original_aspect_ratio=increase,"
             f"crop={size}:{size},fps=30,ass=filename=subs.ass"
             + (f":fontsdir='{_escape_filter_path(FONTS_DIR)}'" if FONTS_DIR.exists() else "")
-            + "[bg];[bg][1:v]overlay=0:0,format=yuv420p[v]"
+            + f"[bg];[bg][{frame_index}:v]overlay=0:0,format=yuv420p[v]"
         )
+        audio_map: list[str] = []
+        if mute:
+            pass  # без аудиодорожки — выбор «без звука»
+        elif music is not None and info["has_audio"]:
+            from .music import ducking_filter
+
+            filters += ";" + ducking_filter(video_len)
+            audio_map = ["-map", "[aout]"]
+        else:
+            audio_map = ["-map", "0:a?"]
         command = [
             FFMPEG,
             "-y",
@@ -120,9 +134,10 @@ def build_video_note(
         ]
         if offset > 0:
             command += ["-ss", f"{offset:.3f}"]
+        command += ["-i", str(source)]
+        if music is not None and not mute:
+            command += ["-i", str(music)]
         command += [
-            "-i",
-            str(source),
             "-loop",
             "1",
             "-i",
@@ -131,10 +146,9 @@ def build_video_note(
             filters,
             "-map",
             "[v]",
-            "-map",
-            "0:a?",
+            *audio_map,
             "-t",
-            f"{length if length is not None else min(info['duration'] - offset, max_seconds):.3f}",
+            f"{video_len:.3f}",
             "-c:v",
             "libx264",
             "-preset",
@@ -145,12 +159,17 @@ def build_video_note(
             "high",
             "-pix_fmt",
             "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "96k",
-            "-ar",
-            "44100",
+        ]
+        if not mute:
+            command += [
+                "-c:a",
+                "aac",
+                "-b:a",
+                "96k",
+                "-ar",
+                "44100",
+            ]
+        command += [
             "-movflags",
             "+faststart",
             str(out_path),

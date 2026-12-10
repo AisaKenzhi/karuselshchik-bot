@@ -218,6 +218,8 @@ def build_circle(
     max_seconds: float = 60.0,
     work_dir: Path | None = None,
     style: SubStyle | None = None,
+    music: Path | None = None,
+    mute: bool = False,
 ) -> CircleResult:
     words = transcriber.words(source)
     cues = make_cues(words)
@@ -234,6 +236,8 @@ def build_circle(
         max_seconds=max_seconds,
         work_dir=work_dir,
         style=style,
+        music=music,
+        mute=mute,
     )
     return CircleResult(out_path, cues, frame, " ".join(word.text for word in words))
 

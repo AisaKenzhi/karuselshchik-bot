@@ -191,6 +191,18 @@ def _lang(app: App, user) -> str:
     return detect(getattr(user, "language_code", None))
 
 
+def _circle_audio_args(app: App, user_id: int) -> dict:
+    """Музыка/тишина для кружка по настройке пользователя (R5.3)."""
+    from .circle.music import ensure_music_loop
+
+    mode = Prefs(app.settings.db_path).music(user_id)
+    if mode == "mute":
+        return {"mute": True}
+    if mode == "on":
+        return {"music": ensure_music_loop(app.settings.data_dir / "cache")}
+    return {}
+
+
 def _blocked_check(app: App):
     from .moderation import Moderation
 
@@ -2223,6 +2235,44 @@ async def on_report(message: Message, app: App) -> None:
     await message.answer("Жалоба принята — модератор посмотрит. Спасибо.")
 
 
+MUSIC_LABELS = {
+    "off": "Без музыки — оригинальный звук",
+    "on": "С музыкой — фоновый луп, приглушается под речь",
+    "mute": "Тишина — кружок без звука",
+}
+
+
+@router.message(F.text == "/music")
+async def on_music(message: Message, app: App) -> None:
+    if not addressed_to_bot(message, app.settings.bot_username):
+        return
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+    prefs = Prefs(app.settings.db_path)
+    current = prefs.music(message.from_user.id)
+    builder = InlineKeyboardBuilder()
+    for mode, label in MUSIC_LABELS.items():
+        mark = "✓ " if mode == current else ""
+        builder.button(text=f"{mark}{label}", callback_data=f"musicmode:{mode}")
+    builder.adjust(1)
+    await message.answer("Звук твоих кружков:", reply_markup=builder.as_markup())
+
+
+@router.callback_query(F.data.startswith("musicmode:"))
+async def on_music_pick(callback: CallbackQuery, app: App) -> None:
+    mode = callback.data.removeprefix("musicmode:")
+    try:
+        Prefs(app.settings.db_path).set_music(callback.from_user.id, mode)
+    except ValueError:
+        await callback.answer("Неизвестный режим.", show_alert=True)
+        return
+    await callback.message.edit_text(
+        f"Звук кружков: {MUSIC_LABELS[mode]}. Применится к следующим.",
+        reply_markup=menu_keyboard(app),
+    )
+    await callback.answer()
+
+
 @router.message(F.text == "/substyle")
 async def on_substyle(message: Message, app: App) -> None:
     if not addressed_to_bot(message, app.settings.bot_username):
@@ -2349,6 +2399,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
                 style=SUB_STYLES[
                     Prefs(app.settings.db_path).sub_style(user_id)
                 ],
+                **_circle_audio_args(app, user_id),
             )
             app.metrics.timing("circle", (time.perf_counter() - started) * 1000)
     except Overloaded as exc:
