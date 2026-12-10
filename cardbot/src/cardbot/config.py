@@ -154,6 +154,7 @@ class Settings:
             admin_ids=os.getenv("ADMIN_IDS", "").strip(),
             required_channel=os.getenv("REQUIRED_CHANNEL", "kenzhiraw").strip().lstrip("@"),
             whisper_model=os.getenv("WHISPER_MODEL", "small").strip() or "small",
+            whisper_device=os.getenv("WHISPER_DEVICE", "cpu").strip() or "cpu",
             whisper_preload=_bool_env("WHISPER_PRELOAD"),
             whisper_language=os.getenv("WHISPER_LANGUAGE", "auto").strip() or "auto",
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
