@@ -11,6 +11,7 @@ out/
 *.png
 !assets/**/*.png
 !docs/**/*.png
+!tests/**/*.png
 
 .coverage
 htmlcov/
