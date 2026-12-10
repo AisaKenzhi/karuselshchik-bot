@@ -97,3 +97,15 @@ def test_free_subscriber_passes(app):
     bot = FakeBot(ChatMemberStatus.MEMBER)
     assert asyncio.run(_require_subscription(message, app, bot)) is True
     assert message.sent == []
+
+
+def test_empty_channel_means_subscribed():
+    """Канал не настроен — проверка подписки отключена, все считаются подписанными.
+
+    Мутационный выживший R10.10: инверсия этой ветки не ломала ни один тест."""
+    from cardbot.subscription import is_subscribed
+
+    async def run():
+        return await is_subscribed(None, "", 7)
+
+    assert asyncio.run(run()) is True

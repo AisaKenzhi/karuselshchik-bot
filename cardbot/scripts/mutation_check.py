@@ -28,7 +28,7 @@ SURVIVOR_LIMIT = 15.0  # приёмка: выживших меньше 15 %
 TARGETS = {
     "quota": ["tests/test_quota.py"],
     "payments": ["tests/test_payments.py"],
-    "subscription": ["tests/test_renewals.py"],
+    "subscription": ["tests/test_subscription.py"],
 }
 
 FLIPS = [
@@ -46,7 +46,7 @@ def find_mutants(source: str) -> list[tuple[int, str, str]]:
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", '"""', "'''")):
             continue
-        if stripped.startswith(("def ", "class ", "import ", "from ", "@")):
+        if stripped.startswith(("def ", "async def ", "class ", "import ", "from ", "@")):
             continue
         # булевы литералы в return/присваиваниях — сильные мутации
         for word, replacement in (("True", "False"), ("False", "True")):
@@ -74,17 +74,29 @@ def run_mutant(module: str, mutant: tuple[int, str, str], tests: list[str]) -> d
     line_no, old, new = mutant
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
+        # копия мини-проекта целиком: tests/conftest.py вставляет parents[1]/src
+        # в начало sys.path — только так мутант реально попадает в импорт
         shutil.copytree(ROOT / "src", work / "src")
+        shutil.copytree(
+            ROOT / "tests", work / "tests",
+            ignore=shutil.ignore_patterns("__pycache__", "data"),
+        )
+        shutil.copy2(ROOT / "pyproject.toml", work / "pyproject.toml")
+        # часть тестов ждёт фикстуры из tests/data — только речь и мелочь, без видео
+        data_src = ROOT / "tests" / "data"
+        if data_src.is_dir():
+            shutil.copytree(data_src, work / "tests" / "data",
+                            ignore=shutil.ignore_patterns("*.mp4", "*.wav"))
         target = work / "src" / "cardbot" / f"{module}.py"
         original = (ROOT / "src" / "cardbot" / f"{module}.py").read_text()
         target.write_text(apply_mutation(original, line_no, old, new))
+        env = {"PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": str(Path.home()),
+               "TESSDATA_PREFIX": str(Path.home() / ".tessdata")}
         try:
             result = subprocess.run(
                 [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider",
                  "--no-header", "-o", "addopts=", *tests],
-                cwd=ROOT, capture_output=True, timeout=180,
-                env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(work / "src"),
-                     "TESSDATA_PREFIX": str(Path.home() / ".tessdata")},
+                cwd=work, capture_output=True, timeout=180, env=env,
             )
             killed = result.returncode != 0
         except subprocess.TimeoutExpired:
