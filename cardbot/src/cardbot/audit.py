@@ -8,12 +8,12 @@
 from __future__ import annotations
 
 import sqlite3
-from .plans import Plan
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from .db import ClosingConnection
+from .plans import Plan
 
 ACTIONS = {
     str(Plan.PRO): "выдал PRO",

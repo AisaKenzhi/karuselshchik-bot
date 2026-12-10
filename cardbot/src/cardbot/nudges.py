@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from .plans import Plan
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,6 +18,7 @@ from aiogram import Bot
 
 from .cards.themes import THEMES
 from .db import open_db
+from .plans import Plan
 
 if TYPE_CHECKING:
     from .service import App

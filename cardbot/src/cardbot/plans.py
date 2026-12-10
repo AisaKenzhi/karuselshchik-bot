@@ -6,25 +6,19 @@ str-Enum: `Plan.PRO == "pro"` истинно в обе стороны, sqlite х
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 
 
-class Plan(str, Enum):
+class Plan(StrEnum):
     FREE = "free"
     PRO = "pro"
 
-    def __str__(self) -> str:
-        return self.value
 
-
-class PaymentKind(str, Enum):
+class PaymentKind(StrEnum):
     """Префиксы инвойс-payload: что именно продаём."""
 
     PRO = "pro"
     PACK = "pack"
-
-    def __str__(self) -> str:
-        return self.value
 
 
 # имя slash-команды продажи PRO — единственный владелец литерала

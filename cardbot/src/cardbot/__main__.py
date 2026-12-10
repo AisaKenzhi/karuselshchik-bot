@@ -9,7 +9,6 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand
 
-from .plans import PRO_COMMAND
 from .backup import run_backups
 from .bot import on_bot_error, router
 from .config import Settings
@@ -17,6 +16,7 @@ from .limits import RetryingSession, single_instance
 from .logging_setup import setup_logging
 from .monitoring import run_error_alerts, run_heartbeat
 from .nudges import run_nudges
+from .plans import PRO_COMMAND
 from .reminders import run_reminders
 from .retention import run_retention
 from .service import App

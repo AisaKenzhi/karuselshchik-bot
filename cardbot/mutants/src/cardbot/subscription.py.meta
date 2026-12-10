@@ -1,0 +1,158 @@
+{
+    "exit_code_by_key": {
+        "cardbot.subscription.x_is_subscribed__mutmut_1": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_2": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_3": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_4": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_5": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_6": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_7": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_8": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_9": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_10": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_11": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_12": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_13": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_14": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_15": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_16": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_17": null,
+        "cardbot.subscription.x_is_subscribed__mutmut_18": null
+    },
+    "hash_by_function_name": {
+        "x_is_subscribed": "ae0dd70c3c24"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {},
+    "estimated_durations_by_key": {},
+    "source_span_by_key": {
+        "cardbot.subscription.x_is_subscribed__mutmut_1": [
+            22,
+            7,
+            22,
+            18
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_2": [
+            23,
+            15,
+            23,
+            19
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_3": [
+            25,
+            8,
+            25,
+            82
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_4": [
+            25,
+            23,
+            25,
+            82
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_5": [
+            25,
+            23,
+            25,
+            82
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_6": [
+            25,
+            23,
+            25,
+            82
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_7": [
+            25,
+            23,
+            25,
+            82
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_8": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_9": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_10": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_11": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_12": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_13": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_14": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_15": [
+            27,
+            8,
+            27,
+            89
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_16": [
+            27,
+            20,
+            27,
+            65
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_17": [
+            27,
+            20,
+            27,
+            65
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_18": [
+            29,
+            25,
+            29,
+            31
+        ]
+    },
+    "removed_span_by_key": {
+        "cardbot.subscription.x_is_subscribed__mutmut_3": [
+            25,
+            17,
+            25,
+            82
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_4": [
+            25,
+            43,
+            25,
+            64
+        ],
+        "cardbot.subscription.x_is_subscribed__mutmut_6": [
+            25,
+            43,
+            25,
+            64
+        ]
+    }
+}

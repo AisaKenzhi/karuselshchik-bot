@@ -70,9 +70,9 @@ from .metrics import (
 )
 from .ocr import OcrError
 from .payments import STARS, pack_payload, parse_any_payload, price_for, pro_payload
+from .plans import PRO_COMMAND, PaymentKind, Plan
 from .prefs import Prefs
 from .quota import _parse_day
-from .plans import PRO_COMMAND, PaymentKind, Plan
 from .service import (
     CIRCLE_ACCENT,
     App,
