@@ -123,9 +123,12 @@ class TouchUsers(BaseMiddleware):
         if app is not None and user is not None and not user.is_bot:
             if app.quota.is_banned(user.id) and user.id not in app.settings.admins:
                 if isinstance(event, Message):
-                    await event.answer("Доступ к боту закрыт.")
+                    await event.answer(t(_lang(app, event.from_user), "bot.dostup_k_botu"))
                 else:
-                    await event.answer("Доступ к боту закрыт.", show_alert=True)
+                    await event.answer(
+                        t(_lang(app, event.from_user), "bot.dostup_k_botu"),
+                        show_alert=True,
+                    )
                 return None
             try:
                 app.quota.touch(user.id, user.username)
@@ -630,7 +633,7 @@ async def on_start(message: Message, app: App, state: FSMContext, bot: Bot) -> N
 @router.message(Command("stats"))
 async def on_stats(message: Message, app: App) -> None:
     if message.from_user.id not in app.settings.admins:
-        await message.answer("Это команда админа бота.")
+        await message.answer(t(_lang(app, message.from_user), "bot.eto_komanda_admina"))
         return
     stats = app.metrics.snapshot()
     plans = app.quota.plan_counts()
@@ -732,7 +735,7 @@ def _audit(app: App, actor: int | None, action: str, target: int, detail: str = 
 @router.message(Command("admin"))
 async def on_admin(message: Message, app: App) -> None:
     if not admin.is_admin(app, message.from_user.id):
-        await message.answer("Это команда админа бота.")
+        await message.answer(t(_lang(app, message.from_user), "bot.eto_komanda_admina"))
         return
     screen = admin.overview(app)
     await message.answer(screen.text, reply_markup=admin_keyboard(screen))
@@ -742,7 +745,7 @@ async def on_admin(message: Message, app: App) -> None:
 async def on_users(message: Message, app: App) -> None:
     """Админский поиск: /users ivan, /users 123456789, /users 30.11.2026."""
     if not admin.is_admin(app, message.from_user.id):
-        await message.answer("Это команда админа бота.")
+        await message.answer(t(_lang(app, message.from_user), "bot.eto_komanda_admina"))
         return
     args = (message.text or "").split(maxsplit=1)
     if len(args) == 1:
@@ -756,7 +759,10 @@ async def on_users(message: Message, app: App) -> None:
 @router.callback_query(F.data.startswith("adm:"))
 async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     if not admin.is_admin(app, callback.from_user.id):
-        await callback.answer("Это команда админа бота.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.eto_komanda_admina"),
+            show_alert=True,
+        )
         return
     parts = (callback.data or "").split(":")
     if callback.data == "adm:bc":
@@ -769,12 +775,15 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
     if (callback.data or "").startswith("adm:bc:"):
         if callback.data == "adm:bc:stop":
             app.broadcast.stop()
-            await callback.answer("Останавливаю после текущего сообщения", show_alert=True)
+            await callback.answer(
+                t(_lang(app, callback.from_user), "bot.ostanavlivayu_posle_tekuschego"),
+                show_alert=True,
+            )
             return
         text = (await state.get_data()).get("text") or ""
         await state.clear()
         if callback.data == "adm:bc:off":
-            await callback.answer("Отменено")
+            await callback.answer(t(_lang(app, callback.from_user), "bot.otmeneno2"))
             return
         await callback.answer()
         app.broadcast.start()
@@ -805,7 +814,7 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
             )
         return
     if callback.data == "adm:csv":
-        await callback.answer("Собираю CSV")
+        await callback.answer(t(_lang(app, callback.from_user), "bot.sobirayu_csv"))
         path = app.settings.data_dir / "export-users.csv"
         path.write_text(users_csv(app), encoding="utf-8")
         _audit(app, callback.from_user.id, "export", 0, "users.csv")
@@ -821,7 +830,10 @@ async def on_admin_callback(callback: CallbackQuery, app: App, state: FSMContext
             actor=callback.from_user.id,
         )
     except (ValueError, IndexError, TypeError):
-        await callback.answer("Не понял действие, открой /admin заново", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.ne_ponyal_deystvie"),
+            show_alert=True,
+        )
         return
     await callback.answer(note or "")
     if callback.message is not None:
@@ -840,12 +852,12 @@ async def on_broadcast_text(message: Message, app: App, state: FSMContext) -> No
     text = (message.text or "").strip()
     if text == "/cancel":
         await state.clear()
-        await message.answer("Отменено.")
+        await message.answer(t(_lang(app, message.from_user), "bot.otmeneno"))
         return
     try:
         text = broadcast.check_text(text)
     except ValueError:
-        await message.answer("Пустой текст — пришли саму рассылку.")
+        await message.answer(t(_lang(app, message.from_user), "bot.pustoy_tekst_prishli"))
         return
     await state.update_data(text=text)
     await state.set_state(None)
@@ -879,7 +891,7 @@ async def on_admin_input(
     mode = data.get("mode")
     if text == "/cancel":
         await state.clear()
-        await message.answer("Отменено.")
+        await message.answer(t(_lang(app, message.from_user), "bot.otmeneno"))
         return
     if mode == "msg":
         try:
@@ -893,7 +905,7 @@ async def on_admin_input(
     elif mode == "until":
         day = _parse_day(text)
         if day is None:
-            await message.answer("Не понял дату. Формат: 31.12.2026")
+            await message.answer(t(_lang(app, message.from_user), "bot.ne_ponyal_datu"))
             return
         app.quota.grant_until(target, date.fromisoformat(day))
         _audit(app, message.from_user.id, "pro_until", target, f"до {day}")
@@ -1053,7 +1065,7 @@ async def on_brand_accent(callback: CallbackQuery, state: FSMContext) -> None:
 async def on_brand_color(message: Message, app: App, state: FSMContext) -> None:
     color = parse_color(message.text or "")
     if color is None:
-        await message.answer("Это не цвет. Нужен HEX из шести цифр: #FF4A2E.")
+        await message.answer(t(_lang(app, message.from_user), "bot.eto_ne_cvet"))
         return
     themes = usable_themes(color)
     if not themes:
@@ -1088,10 +1100,10 @@ async def on_brand_logo_file(message: Message, app: App, state: FSMContext) -> N
         name = (message.document.file_name or "").lower()
         mime = message.document.mime_type or ""
         if not (mime.startswith("image/") or name.endswith(".png")):
-            await message.answer("Нужна картинка: PNG, JPG или WEBP.")
+            await message.answer(t(_lang(app, message.from_user), "bot.nuzhna_kartinka_png"))
             return
         if (message.document.file_size or 0) > 5 * 1024 * 1024:
-            await message.answer("Файл больше 5 МБ — пришли поменьше.")
+            await message.answer(t(_lang(app, message.from_user), "bot.fayl_bolshe_5"))
             return
         file_id = message.document.file_id
     else:
@@ -1104,7 +1116,7 @@ async def on_brand_logo_file(message: Message, app: App, state: FSMContext) -> N
         await message.answer(f"Не получилось: {exc}. Пришли другую картинку.")
         return
     except TelegramBadRequest:
-        await message.answer("Не смог скачать файл, попробуй ещё раз.")
+        await message.answer(t(_lang(app, message.from_user), "bot.ne_smog_skachat"))
         return
     await state.clear()
     await message.answer(
@@ -1114,14 +1126,14 @@ async def on_brand_logo_file(message: Message, app: App, state: FSMContext) -> N
 
 
 @router.message(Flow.brand_logo, F.text)
-async def on_brand_logo_text(message: Message) -> None:
-    await message.answer("Жду картинку или PNG-файл, а не текст. /cancel — отмена.")
+async def on_brand_logo_text(message: Message, app: App) -> None:
+    await message.answer(t(_lang(app, message.from_user), "bot.zhdu_kartinku_ili"))
 
 
 @router.callback_query(F.data == "brand:clear")
 async def on_brand_clear(callback: CallbackQuery, app: App) -> None:
     app.brand.forget(callback.from_user.id)
-    await callback.answer("Убрал цвет и логотип")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.ubral_cvet_i"))
     await callback.message.answer(
         "Цвет и логотип убраны, карточки снова с родным акцентом.",
         reply_markup=brand_keyboard(),
@@ -1220,7 +1232,10 @@ async def on_renew_stop(callback: CallbackQuery, app: App) -> None:
 async def on_pro_trial(callback: CallbackQuery, app: App) -> None:
     user_id = callback.from_user.id
     if not app.quota.trial_available(user_id):
-        await callback.answer("Триал уже был использован.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.trial_uzhe_byl"),
+            show_alert=True,
+        )
         return
     until = app.quota.grant_trial(user_id, days=app.settings.trial_days)
     _audit(app, user_id, "trial", user_id, f"до {until:%d.%m.%Y}")
@@ -1229,7 +1244,7 @@ async def on_pro_trial(callback: CallbackQuery, app: App) -> None:
         "Без лимита на карусели и кружки, без подписи на карточках.",
         reply_markup=menu_keyboard(app),
     )
-    await callback.answer("Приятной работы!")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.priyatnoy_raboty"))
 
 
 @router.callback_query(F.data == "pro:pack")
@@ -1247,7 +1262,7 @@ async def on_pack_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
         ],
         start_parameter=str(PaymentKind.PACK),
     )
-    await callback.answer("Счёт в чате выше.")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.scht_v_chate"))
 
 
 @router.callback_query(F.data == "pro:buy")
@@ -1266,7 +1281,7 @@ async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
         ],
         start_parameter=str(PaymentKind.PRO),
     )
-    await callback.answer("Счёт в чате выше.")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.scht_v_chate"))
 
 
 @router.pre_checkout_query()
@@ -1284,7 +1299,7 @@ async def on_paid(message: Message, app: App) -> None:
     parsed = parse_any_payload(payment.invoice_payload)
     if parsed is None or parsed[1] != message.from_user.id:
         log.warning("payment without our payload: %s", payment.invoice_payload)
-        await message.answer("Платёж пришёл, но счёт не распознан — напиши в поддержку.")
+        await message.answer(t(_lang(app, message.from_user), "bot.platzh_prishl_no"))
         return
     kind, _user_id, count = parsed
     fresh = app.payments.record(
@@ -1324,15 +1339,21 @@ async def on_paid(message: Message, app: App) -> None:
 @router.callback_query(F.data.startswith("adm:refund:"))
 async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
     if not admin.is_admin(app, callback.from_user.id):
-        await callback.answer("Нет доступа.", show_alert=True)
+        await callback.answer(t(_lang(app, callback.from_user), "bot.net_dostupa"), show_alert=True)
         return
     charge_id = callback.data.removeprefix("adm:refund:")
     receipt = app.payments.find(charge_id)
     if receipt is None:
-        await callback.answer("Чек не найден.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.chek_ne_nayden"),
+            show_alert=True,
+        )
         return
     if app.payments.is_refunded(charge_id):
-        await callback.answer("Этот чек уже возвращён.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.etot_chek_uzhe"),
+            show_alert=True,
+        )
         return
     try:
         await bot.refund_star_payment(
@@ -1343,7 +1364,10 @@ async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
         await callback.answer(f"Telegram отклонил возврат: {exc}", show_alert=True)
         return
     if not app.payments.mark_refunded(charge_id):
-        await callback.answer("Гонка: чек уже отмечен возвращённым.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.gonka_chek_uzhe"),
+            show_alert=True,
+        )
         return
     _audit(app, callback.from_user.id, "refund", receipt.user_id, f"{receipt.stars} ⭐")
     screen = admin.money(app)
@@ -1352,7 +1376,7 @@ async def on_admin_refund(callback: CallbackQuery, app: App, bot: Bot) -> None:
         + screen.text,
         reply_markup=admin_keyboard(screen),
     )
-    await callback.answer("Возврат отправлен.")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.vozvrat_otpravlen"))
 
 
 @router.callback_query(F.data == "circle:split")
@@ -1362,11 +1386,17 @@ async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, 
     file_id = data.get("split_file_id")
     duration = float(data.get("split_duration") or 0)
     if not file_id or duration <= 0:
-        await callback.answer("Видео уже не актуально — пришли его снова.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.video_uzhe_ne"),
+            show_alert=True,
+        )
         return
     user_id = callback.from_user.id
     if app.guard.busy(user_id):
-        await callback.answer("Твой кружок ещё собирается — дождись его.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.tvoy_kruzhok_esch"),
+            show_alert=True,
+        )
         return
 
     from .circle.clip import split_plan
@@ -1414,7 +1444,7 @@ async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, 
     except (VideoNoteError, TranscriberUnavailable) as exc:
         log.warning("circle split failed: %s", exc)
         cleanup(work)
-        await callback.message.edit_text("Не смог нарезать видео. Пришли другой ролик.")
+        await callback.message.edit_text(t(_lang(app, callback.from_user), "bot.ne_smog_narezat"))
         return
 
     sent = 0
@@ -1442,7 +1472,7 @@ async def on_circle_split(callback: CallbackQuery, app: App, state: FSMContext, 
 @router.callback_query(F.data.startswith("adm:modhide:"))
 async def on_mod_hide(callback: CallbackQuery, app: App) -> None:
     if not admin.is_admin(app, callback.from_user.id):
-        await callback.answer("Нет доступа.", show_alert=True)
+        await callback.answer(t(_lang(app, callback.from_user), "bot.net_dostupa"), show_alert=True)
         return
     from .moderation import Moderation
 
@@ -1453,13 +1483,13 @@ async def on_mod_hide(callback: CallbackQuery, app: App) -> None:
     _audit(app, callback.from_user.id, "mod_hide", int(item_id), f"report {report_id}")
     screen = admin.moderation(app)
     await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
-    await callback.answer("Карусель скрыта, жалоба закрыта.")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.karusel_skryta_zhaloba"))
 
 
 @router.callback_query(F.data.startswith("adm:modok:"))
 async def on_mod_dismiss(callback: CallbackQuery, app: App) -> None:
     if not admin.is_admin(app, callback.from_user.id):
-        await callback.answer("Нет доступа.", show_alert=True)
+        await callback.answer(t(_lang(app, callback.from_user), "bot.net_dostupa"), show_alert=True)
         return
     from .moderation import Moderation
 
@@ -1467,7 +1497,7 @@ async def on_mod_dismiss(callback: CallbackQuery, app: App) -> None:
     Moderation(app.settings.db_path).resolve(report_id)
     screen = admin.moderation(app)
     await callback.message.edit_text(screen.text, reply_markup=admin_keyboard(screen))
-    await callback.answer("Жалоба отклонена.")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.zhaloba_otklonena"))
 
 
 @router.callback_query(F.data.startswith("showcase:offer:"))
@@ -1476,13 +1506,16 @@ async def on_showcase_offer(callback: CallbackQuery, app: App) -> None:
     item_id = int(callback.data.removeprefix("showcase:offer:"))
     item = app.library.get(item_id, callback.from_user.id)
     if item is None:
-        await callback.answer("Эта карусель не твоя или уже удалена.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.eta_karusel_ne"),
+            show_alert=True,
+        )
         return
     from .showcase import Showcase
 
     showcase = Showcase(app.settings.db_path)
     showcase.add(item_id, callback.from_user.id, item.title, item.theme, item.file_ids)
-    await callback.answer("Карусель в витрине — спасибо! Убрать можно в /history.")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.karusel_v_vitrine"))
     # кнопка больше не нужна — перерисуем без неё
     try:
         await callback.message.edit_reply_markup(
@@ -1548,7 +1581,10 @@ async def on_showcase_use(callback: CallbackQuery, app: App, state: FSMContext) 
     """«Сделать такую же»: шаблон предвыбран, осталось прислать текст."""
     theme = callback.data.removeprefix("showcase:use:")
     if theme not in THEMES:
-        await callback.answer("Этот шаблон больше недоступен.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.etot_shablon_bolshe"),
+            show_alert=True,
+        )
         return
     await state.update_data(theme=theme)
     await state.set_state(Flow.text)
@@ -1570,7 +1606,10 @@ async def on_home(callback: CallbackQuery, app: App, state: FSMContext) -> None:
 @router.callback_query(F.data == "menu:cancel")
 async def on_cancel_cb(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     await state.clear()
-    await callback.message.edit_text("Отменил.", reply_markup=menu_keyboard(app))
+    await callback.message.edit_text(
+        t(_lang(app, callback.from_user), "bot.otmenil"),
+        reply_markup=menu_keyboard(app),
+    )
     await callback.answer()
 
 
@@ -1706,7 +1745,7 @@ async def on_source_photo(message: Message, app: App, state: FSMContext, bot: Bo
     if not quota.allowed:
         await _refuse_quota(message, quota, app)
         return
-    status = await message.answer("⏳ Читаю текст со скриншота…")
+    status = await message.answer(t(_lang(app, message.from_user), "bot.chitayu_tekst_so"))
     try:
         text = await _ocr_upload(message, app, bot, message.photo[-1].file_id, ".jpg")
     except (OcrError, OSError) as exc:
@@ -1751,7 +1790,7 @@ def _collect_album(message: Message, app: App, state: FSMContext, bot: Bot, grou
             shots = [item for item in messages if getattr(item, "photo", None)]
             parts: list[str] = []
             if shots and ocr.available():
-                await message.answer("⏳ Читаю текст со скриншотов…")
+                await message.answer(t(_lang(app, message.from_user), "bot.chitayu_tekst_so2"))
                 for item in shots:
                     try:
                         part = await _ocr_upload(
@@ -1854,7 +1893,7 @@ async def on_source_document(
         if not quota.allowed:
             await _refuse_quota(message, quota, app)
             return
-        status = await message.answer("⏳ Читаю текст со скриншота…")
+        status = await message.answer(t(_lang(app, message.from_user), "bot.chitayu_tekst_so"))
         try:
             text = await _ocr_upload(
                 message, app, bot, document.file_id, suffix or ".png"
@@ -1894,13 +1933,13 @@ async def on_source_document(
 
     work = app.work_dir(message.from_user.id, "doc")
     source = work / f"source{suffix}"
-    status = await message.answer("⏳ Читаю файл…")
+    status = await message.answer(t(_lang(app, message.from_user), "bot.chitayu_fayl"))
     try:
         await bot.download(document.file_id, destination=source)
         data = source.read_bytes()
     except OSError:
         cleanup(work)
-        await status.edit_text("Файл не скачался. Пришли его ещё раз или текстом.")
+        await status.edit_text(t(_lang(app, status.from_user), "bot.fayl_ne_skachalsya"))
         return
     finally:
         cleanup(work)
@@ -1949,7 +1988,7 @@ async def on_source_voice(
 
     work = app.work_dir(message.from_user.id, "voice")
     source = work / "source.oga"
-    status = await message.answer("⏳ Скачиваю и слушаю голосовое…")
+    status = await message.answer(t(_lang(app, message.from_user), "bot.skachivayu_i_slushayu"))
     await bot.download(media.file_id, destination=source)
     try:
         words = await asyncio.to_thread(app.make_transcriber().words, source)
@@ -2059,12 +2098,15 @@ async def on_find(message: Message, app: App) -> None:
 async def on_history_delete(callback: CallbackQuery, app: App) -> None:
     tail = (callback.data or "").split(":", 1)[1]
     if not tail.isdigit():
-        await callback.answer("Кнопка устарела.")
+        await callback.answer(t(_lang(app, callback.from_user), "bot.knopka_ustarela"))
         return
     item_id = int(tail)
     item = app.library.get(item_id, callback.from_user.id)
     if item is None:
-        await callback.answer("Эта карусель уже удалена.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.eta_karusel_uzhe"),
+            show_alert=True,
+        )
         return
     if item.dir:
         folder = Path(item.dir)
@@ -2072,7 +2114,7 @@ async def on_history_delete(callback: CallbackQuery, app: App) -> None:
         (folder.parent / f"{folder.name}.zip").unlink(missing_ok=True)
         (folder.parent / f"{folder.name}.pdf").unlink(missing_ok=True)
     app.library.remove(item.id)
-    await callback.answer("Удалено")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.udaleno"))
     if callback.message is not None:
         try:
             await callback.message.edit_reply_markup(reply_markup=None)
@@ -2084,12 +2126,15 @@ async def on_history_delete(callback: CallbackQuery, app: App) -> None:
 async def on_history_action(callback: CallbackQuery, app: App) -> None:
     parts = callback.data.split(":")
     if len(parts) != 3 or not parts[2].isdigit():
-        await callback.answer("Кнопка устарела.")
+        await callback.answer(t(_lang(app, callback.from_user), "bot.knopka_ustarela"))
         return
     action, item_id = parts[1], int(parts[2])
     item = app.library.get(item_id, callback.from_user.id)
     if item is None:
-        await callback.answer("Эта карусель уже удалена.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.eta_karusel_uzhe"),
+            show_alert=True,
+        )
         return
     if action == "s":
         media = [
@@ -2102,21 +2147,24 @@ async def on_history_action(callback: CallbackQuery, app: App) -> None:
     else:
         archive = await asyncio.to_thread(_zip_item, item)
         if archive is None:
-            await callback.answer("Файлы карусели уже стёрты.", show_alert=True)
+            await callback.answer(
+                t(_lang(app, callback.from_user), "bot.fayly_karuseli_uzhe"),
+                show_alert=True,
+            )
             return
         await callback.message.answer_document(
             FSInputFile(archive, filename=f"carousel-{item.id}.zip")
         )
     app.library.mark_claimed(item.id, callback.from_user.id)
     app.metrics.bump_day(metric_taken(cta_variant(callback.from_user.id)))
-    await callback.answer("Отправляю")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.otpravlyayu"))
 
 
 @router.callback_query(F.data.startswith("fmt:"))
-async def on_format(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_format(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     fmt = callback.data.split(":", 1)[1]
     if fmt not in CARD_FORMATS:
-        await callback.answer("Неизвестный формат.")
+        await callback.answer(t(_lang(app, callback.from_user), "bot.neizvestnyy_format"))
         return
     await state.update_data(format=fmt)
     label, size = CARD_FORMATS[fmt]
@@ -2141,15 +2189,18 @@ async def on_theme(callback: CallbackQuery, app: App, state: FSMContext) -> None
     await state.update_data(theme=theme, title_variants=variants, title_index=0)
     await state.set_state(Flow.title)
     await callback.message.edit_text(title_prompt(variants, 0), reply_markup=title_keyboard())
-    await callback.answer("Выбери заголовок")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.vyberi_zagolovok"))
 
 
 @router.callback_query(F.data == "title:next")
-async def on_title_next(callback: CallbackQuery, state: FSMContext) -> None:
+async def on_title_next(callback: CallbackQuery, state: FSMContext, app: App) -> None:
     data = await state.get_data()
     variants = list(data.get("title_variants") or [])
     if not variants:
-        await callback.answer("Сначала выбери шаблон", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.snachala_vyberi_shablon"),
+            show_alert=True,
+        )
         return
     index = (int(data.get("title_index") or 0) + 1) % len(variants)
     await state.update_data(title_index=index)
@@ -2174,7 +2225,7 @@ async def on_title_take(callback: CallbackQuery, app: App, state: FSMContext) ->
     variants = list(data.get("title_variants") or [])
     index = int(data.get("title_index") or 0)
     title = variants[index] if variants else None
-    await callback.answer("Собираю карточки…")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.sobirayu_kartochki"))
     await _render_carousel(callback.message, app, state, callback.from_user.id, data, title)
 
 
@@ -2182,7 +2233,7 @@ async def on_title_take(callback: CallbackQuery, app: App, state: FSMContext) ->
 async def on_title_text(message: Message, app: App, state: FSMContext) -> None:
     title, truncated = custom_title(message.text or "")
     if not title:
-        await message.answer("Пустой заголовок. Пришли текст или выбери вариант кнопкой.")
+        await message.answer(t(_lang(app, message.from_user), "bot.pustoy_zagolovok_prishli"))
         return
     if truncated:
         await message.answer(
@@ -2275,11 +2326,11 @@ async def _render_carousel(
         return
     except TimeoutError:
         cleanup(out_dir)
-        await message.answer("Не успел собрать за отведённое время. Попробуй ещё раз.")
+        await message.answer(t(_lang(app, message.from_user), "bot.ne_uspel_sobrat"))
         return
     except BlockedTheme:
         cleanup(out_dir)
-        await message.answer("Эта тема сейчас недоступна — выбери другую.")
+        await message.answer(t(_lang(app, message.from_user), "bot.eta_tema_seychas"))
         return
     except TextTooShort as exc:
         await message.answer(
@@ -2346,14 +2397,14 @@ async def on_report(message: Message, app: App) -> None:
     elif reply and reply.document:
         file_id = reply.document.file_id
     if file_id is None:
-        await message.answer("Ответь командой /report на карточку карусели.")
+        await message.answer(t(_lang(app, message.from_user), "bot.otvet_komandoy_report"))
         return
     item_id = app.library.find_by_file_id(file_id) if hasattr(app.library, "find_by_file_id") else 0
     from .moderation import Moderation
 
     reason = message.text.removeprefix("/report").strip()
     Moderation(app.settings.db_path).report(item_id or 0, message.from_user.id, reason)
-    await message.answer("Жалоба принята — модератор посмотрит. Спасибо.")
+    await message.answer(t(_lang(app, message.from_user), "bot.zhaloba_prinyata_moderator"))
 
 
 MUSIC_LABELS = {
@@ -2376,7 +2427,10 @@ async def on_music(message: Message, app: App) -> None:
         mark = "✓ " if mode == current else ""
         builder.button(text=f"{mark}{label}", callback_data=f"musicmode:{mode}")
     builder.adjust(1)
-    await message.answer("Звук твоих кружков:", reply_markup=builder.as_markup())
+    await message.answer(
+        t(_lang(app, message.from_user), "bot.zvuk_tvoih_kruzhkov"),
+        reply_markup=builder.as_markup(),
+    )
 
 
 @router.callback_query(F.data.startswith("musicmode:"))
@@ -2385,7 +2439,10 @@ async def on_music_pick(callback: CallbackQuery, app: App) -> None:
     try:
         Prefs(app.settings.db_path).set_music(callback.from_user.id, mode)
     except ValueError:
-        await callback.answer("Неизвестный режим.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.neizvestnyy_rezhim"),
+            show_alert=True,
+        )
         return
     await callback.message.edit_text(
         f"Звук кружков: {MUSIC_LABELS[mode]}. Применится к следующим.",
@@ -2424,7 +2481,10 @@ async def on_substyle_pick(callback: CallbackQuery, app: App) -> None:
     try:
         Prefs(app.settings.db_path).set_sub_style(callback.from_user.id, name)
     except ValueError:
-        await callback.answer("Неизвестный пресет.", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.neizvestnyy_preset"),
+            show_alert=True,
+        )
         return
     await callback.message.edit_text(
         f"Стиль субтитров: {STYLE_LABELS.get(name, name)}. Применится к следующим кружкам.",
@@ -2438,7 +2498,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
     media = message.video_note or message.video
     mime = (getattr(media, "mime_type", "") or "").lower()
     if not message.video_note and mime and not mime.startswith("video/"):
-        await message.answer("Это не видео — пришли ролик или кружок.")
+        await message.answer(t(_lang(app, message.from_user), "bot.eto_ne_video"))
         return
     if _oversized(media, app.settings):
         await message.answer(
@@ -2483,14 +2543,14 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         await message.answer(f"Слишком часто: подожди {wait:.0f} с и пришли видео снова.")
         return
     if app.guard.busy(user_id):
-        await message.answer("Твой кружок ещё собирается — дождись его.")
+        await message.answer(t(_lang(app, message.from_user), "bot.tvoy_kruzhok_esch"))
         return
     quota = app.quota.peek(user_id)
     if not quota.allowed:
         await _refuse_quota(message, quota, app)
         return
 
-    status = await message.answer("⏳ Скачиваю видео…")
+    status = await message.answer(t(_lang(app, message.from_user), "bot.skachivayu_video"))
     work = app.work_dir(user_id, "circle")
     source = work / "source.mp4"
     await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
@@ -2504,7 +2564,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
                 cleanup(work)
                 await _refuse_quota(message, quota, app)
                 return
-            await status.edit_text("🎧 Распознаю речь…")
+            await status.edit_text(t(_lang(app, status.from_user), "bot.raspoznayu_rech"))
             started = time.perf_counter()
             result = await asyncio.to_thread(
                 build_circle,
@@ -2550,7 +2610,7 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
         return
     except VideoNoteError as exc:
         log.warning("circle failed: %s", exc)
-        await status.edit_text("Не смог собрать кружок: файл не читается. Пришли другой.")
+        await status.edit_text(t(_lang(app, status.from_user), "bot.ne_smog_sobrat"))
         cleanup(work)
         return
 
@@ -2589,7 +2649,10 @@ async def on_redo(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     user_id = callback.from_user.id
     items = app.library.recent(user_id, limit=1)
     if not items:
-        await callback.answer("Нет карусели для правки", show_alert=True)
+        await callback.answer(
+            t(_lang(app, callback.from_user), "bot.net_karuseli_dlya"),
+            show_alert=True,
+        )
         return
     item = items[0]
     layout = Path(item.dir) / "deck.json" if item.dir else None
@@ -2632,17 +2695,17 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
     user_id = message.from_user.id
     item = app.library.get(int(data.get("redo_item") or 0), user_id)
     if item is None or not item.dir:
-        await message.answer("Карусель уже недоступна — собери её заново.")
+        await message.answer(t(_lang(app, message.from_user), "bot.karusel_uzhe_nedostupna"))
         return
     folder = Path(item.dir)
     layout_path = folder / "deck.json"
     if not layout_path.exists():
-        await message.answer("Не нашёл раскладку этой карусели — собери её заново.")
+        await message.answer(t(_lang(app, message.from_user), "bot.ne_nashl_raskladku"))
         return
     layout = json.loads(layout_path.read_text(encoding="utf-8"))
     deck = deck_from_dict(layout)
     if not 1 <= position <= len(deck.slides):
-        await message.answer("Такой карточки в этой карусели нет.")
+        await message.answer(t(_lang(app, message.from_user), "bot.takoy_kartochki_v"))
         return
 
     slides = list(deck.slides)
@@ -2650,15 +2713,15 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
     if old.kind == "cover":
         new_title, truncated = custom_title(text)
         if not new_title:
-            await message.answer("Пустой заголовок — пришли текст.")
+            await message.answer(t(_lang(app, message.from_user), "bot.pustoy_zagolovok_prishli2"))
             return
         if truncated:
-            await message.answer("Заголовок длиннее 80 символов — обрезал с многоточием.")
+            await message.answer(t(_lang(app, message.from_user), "bot.zagolovok_dlinnee_802"))
         slides[position - 1] = replace(old, title=new_title)
     else:
         body = " ".join(text.split())
         if not body:
-            await message.answer("Пустой текст — пришли, что написать на карточке.")
+            await message.answer(t(_lang(app, message.from_user), "bot.pustoy_tekst_prishli2"))
             return
         slides[position - 1] = replace(old, body=body, bullets=())
     updated = Deck(tuple(slides), deck.title if deck.title else slides[0].title)
@@ -2683,7 +2746,7 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
         )
     except (OSError, ValueError) as exc:
         log.warning("redo failed: %s", exc)
-        await message.answer("Не получилось перерисовать карточку — попробуй ещё раз.")
+        await message.answer(t(_lang(app, message.from_user), "bot.ne_poluchilos_pererisovat"))
         return
 
     if app.settings.send_as_documents:
@@ -2712,7 +2775,7 @@ async def on_frame(callback: CallbackQuery, app: App, state: FSMContext) -> None
     data = await state.get_data()
     raw = data.get("cues") or []
     if not raw:
-        await callback.message.answer("Видео уже не в памяти — пришли его заново.")
+        await callback.message.answer(t(_lang(app, callback.from_user), "bot.video_uzhe_ne2"))
         await callback.answer()
         return
     cues = tuple(
@@ -2722,10 +2785,12 @@ async def on_frame(callback: CallbackQuery, app: App, state: FSMContext) -> None
     work = app.work_dir(callback.from_user.id, "circle")
     source = work / "source.mp4"
     if not source.exists():
-        await callback.message.answer("Исходник удалён — пришли видео заново.")
+        await callback.message.answer(
+            t(_lang(app, callback.from_user), "bot.ishodnik_udaln_prishli"),
+        )
         await callback.answer()
         return
-    await callback.answer("Пересобираю…")
+    await callback.answer(t(_lang(app, callback.from_user), "bot.peresobirayu"))
 
     out = work / f"circle-{frame}.mp4"
     try:
@@ -2743,14 +2808,20 @@ async def on_frame(callback: CallbackQuery, app: App, state: FSMContext) -> None
                 work_dir=app.settings.work_dir,
             )
     except Overloaded:
-        await callback.message.answer("Очередь занята — нажми рамку через минуту.")
+        await callback.message.answer(
+            t(_lang(app, callback.from_user), "bot.ochered_zanyata_nazhmi"),
+        )
         return
     except TimeoutError:
-        await callback.message.answer("Пересборка не уложилась в лимит времени. Попробуй ещё.")
+        await callback.message.answer(
+            t(_lang(app, callback.from_user), "bot.peresborka_ne_ulozhilas"),
+        )
         return
     except VideoNoteError as exc:
         log.warning("frame rerender failed: %s", exc)
-        await callback.message.answer("Не получилось пересобрать, пришли видео заново.")
+        await callback.message.answer(
+            t(_lang(app, callback.from_user), "bot.ne_poluchilos_peresobrat"),
+        )
         return
     await _send_note(callback.message, app, out)
 

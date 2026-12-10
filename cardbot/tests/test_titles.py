@@ -111,12 +111,12 @@ def test_next_button_cycles_through_variants():
     state = FakeState({"title_variants": ["Первый", "Второй", "Третий"], "title_index": 0})
     callback = FakeCallback()
 
-    asyncio.run(on_title_next(callback, state))
+    asyncio.run(on_title_next(callback, state, object()))
     assert state.data["title_index"] == 1
     assert "▶ 2. Второй" in callback.message.texts[-1]
 
-    asyncio.run(on_title_next(callback, state))
-    asyncio.run(on_title_next(callback, state))
+    asyncio.run(on_title_next(callback, state, object()))
+    asyncio.run(on_title_next(callback, state, object()))
     assert state.data["title_index"] == 0
 
 

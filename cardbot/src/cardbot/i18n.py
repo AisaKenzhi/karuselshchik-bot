@@ -383,6 +383,571 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Could not build the file. Please try again a bit later.",
         "pl": "Nie udało się zbudować pliku. Spróbuj ponownie później.",
     },
+    "bot.chek_ne_nayden": {
+        "ru": "Чек не найден.",
+        "en": "Receipt not found.",
+        "pl": "Nie znaleziono potwierdzenia.",
+    },
+    "bot.chitayu_fayl": {
+        "ru": "⏳ Читаю файл…",
+        "en": "⏳ Reading the file…",
+        "pl": "⏳ Czytam plik…",
+    },
+    "bot.chitayu_tekst_so": {
+        "ru": "⏳ Читаю текст со скриншота…",
+        "en": "⏳ Reading text from the screenshot…",
+        "pl": "⏳ Czytam tekst ze zrzutu ekranu…",
+    },
+    "bot.chitayu_tekst_so2": {
+        "ru": "⏳ Читаю текст со скриншотов…",
+        "en": "⏳ Reading text from the screenshots…",
+        "pl": "⏳ Czytam tekst ze zrzutów ekranu…",
+    },
+    "bot.chto_delaem": {
+        "ru": "Что делаем?",
+        "en": "What are we doing?",
+        "pl": "Co robimy?",
+    },
+    "bot.chtoto_slomalos_na": {
+        "ru": "Что-то сломалось на моей стороне. Ошибку записал — попробуй ещё раз или пришли другой текст.",
+        "en": "Something broke on my side. I logged the error — try again or send another text.",
+        "pl": "Coś się zepsuło po mojej stronie. Zapisałem błąd — spróbuj jeszcze raz albo wyślij inny tekst.",
+    },
+    "bot.cvet_i_logotip": {
+        "ru": "Цвет и логотип убраны, карточки снова с родным акцентом.",
+        "en": "Color and logo removed, cards are back to their native accent.",
+        "pl": "Kolor i logo usunięte, karty wróciły do rodzimego akcentu.",
+    },
+    "bot.dostup_k_botu": {
+        "ru": "Доступ к боту закрыт.",
+        "en": "Access to the bot is closed.",
+        "pl": "Dostęp do bota jest zamknięty.",
+    },
+    "bot.eta_karusel_ne": {
+        "ru": "Эта карусель не твоя или уже удалена.",
+        "en": "This carousel is not yours or has been deleted.",
+        "pl": "Ta karuzela nie jest twoja albo została usunięta.",
+    },
+    "bot.eta_karusel_sohranena": {
+        "ru": "Эта карусель сохранена без раскладки — собери её заново.",
+        "en": "This carousel was saved without its layout — build it again.",
+        "pl": "Ta karuzela została zapisana bez układu — zbuduj ją ponownie.",
+    },
+    "bot.eta_karusel_uzhe": {
+        "ru": "Эта карусель уже удалена.",
+        "en": "This carousel has already been deleted.",
+        "pl": "Ta karuzela została już usunięta.",
+    },
+    "bot.eta_tema_seychas": {
+        "ru": "Эта тема сейчас недоступна — выбери другую.",
+        "en": "This theme is unavailable right now — pick another one.",
+        "pl": "Ten motyw jest teraz niedostępny — wybierz inny.",
+    },
+    "bot.eto_komanda_admina": {
+        "ru": "Это команда админа бота.",
+        "en": "This is a bot admin command.",
+        "pl": "To polecenie administratora bota.",
+    },
+    "bot.eto_ne_cvet": {
+        "ru": "Это не цвет. Нужен HEX из шести цифр: #FF4A2E.",
+        "en": "That's not a color. Need a six-digit HEX: #FF4A2E.",
+        "pl": "To nie jest kolor. Potrzebny sześciocyfrowy HEX: #FF4A2E.",
+    },
+    "bot.eto_ne_video": {
+        "ru": "Это не видео — пришли ролик или кружок.",
+        "en": "That's not a video — send a clip or a video note.",
+        "pl": "To nie jest wideo — wyślij klip lub wiadomość wideo.",
+    },
+    "bot.etot_chek_uzhe": {
+        "ru": "Этот чек уже возвращён.",
+        "en": "This receipt has already been refunded.",
+        "pl": "To potwierdzenie zostało już zwrócone.",
+    },
+    "bot.etot_shablon_bolshe": {
+        "ru": "Этот шаблон больше недоступен.",
+        "en": "This template is no longer available.",
+        "pl": "Ten szablon nie jest już dostępny.",
+    },
+    "bot.etu_karusel_uzhe": {
+        "ru": "Эту карусель уже убрали из витрины.",
+        "en": "This carousel has already been removed from the showcase.",
+        "pl": "Ta karuzela została już usunięta z witryny.",
+    },
+    "bot.fayl_bolshe_5": {
+        "ru": "Файл больше 5 МБ — пришли поменьше.",
+        "en": "File is over 5 MB — send a smaller one.",
+        "pl": "Plik jest większy niż 5 MB — wyślij mniejszy.",
+    },
+    "bot.fayl_ne_skachalsya": {
+        "ru": "Файл не скачался. Пришли его ещё раз или текстом.",
+        "en": "The file didn't download. Send it again or as text.",
+        "pl": "Plik się nie pobrał. Wyślij go jeszcze raz albo tekstem.",
+    },
+    "bot.fayly_karuseli_uzhe": {
+        "ru": "Файлы карусели уже стёрты.",
+        "en": "Carousel files have already been erased.",
+        "pl": "Pliki karuzeli zostały już wymazane.",
+    },
+    "bot.gonka_chek_uzhe": {
+        "ru": "Гонка: чек уже отмечен возвращённым.",
+        "en": "Race: receipt already marked as refunded.",
+        "pl": "Wyścig: potwierdzenie już oznaczone jako zwrócone.",
+    },
+    "bot.horosho_napominaniya_vyklyucheny": {
+        "ru": "Хорошо, напоминания выключены. Оплаченные дни PRO остаются в силе.",
+        "en": "Alright, reminders are off. Your paid PRO days stay active.",
+        "pl": "Dobrze, przypomnienia wyłączone. Opłacone dni PRO pozostają aktywne.",
+    },
+    "bot.ishodnik_udaln_prishli": {
+        "ru": "Исходник удалён — пришли видео заново.",
+        "en": "Source deleted — send the video again.",
+        "pl": "Źródło usunięte — wyślij wideo ponownie.",
+    },
+    "bot.istoriya_pusta_pokazhi": {
+        "ru": "История пуста: покажи мне заметку — и карусель появится здесь.",
+        "en": "History is empty: show me a note — and the carousel will appear here.",
+        "pl": "Historia jest pusta: pokaż mi notatkę — a karuzela pojawi się tutaj.",
+    },
+    "bot.karusel_skryta_zhaloba": {
+        "ru": "Карусель скрыта, жалоба закрыта.",
+        "en": "Carousel hidden, report closed.",
+        "pl": "Karuzela ukryta, zgłoszenie zamknięte.",
+    },
+    "bot.karusel_uzhe_nedostupna": {
+        "ru": "Карусель уже недоступна — собери её заново.",
+        "en": "Carousel no longer available — build it again.",
+        "pl": "Karuzela nie jest już dostępna — zbuduj ją ponownie.",
+    },
+    "bot.karusel_v_vitrine": {
+        "ru": "Карусель в витрине — спасибо! Убрать можно в /history.",
+        "en": "Carousel is in the showcase — thanks! You can remove it in /history.",
+        "pl": "Karuzela jest w witrynie — dzięki! Możesz ją usunąć w /history.",
+    },
+    "bot.knopka_ustarela": {
+        "ru": "Кнопка устарела.",
+        "en": "Button is outdated.",
+        "pl": "Przycisk jest nieaktualny.",
+    },
+    "bot.kod_ne_podoshl": {
+        "ru": "Код не подошёл: он одноразовый, чужой или уже активирован. Пришли /pro и попробуй другой.",
+        "en": "Code didn't work: it's single-use, someone else's, or already activated. Send /pro and try another.",
+        "pl": "Kod nie pasuje: jest jednorazowy, cudzy albo już aktywowany. Wyślij /pro i spróbuj inny.",
+    },
+    "bot.kod_uzhe_aktivirovan": {
+        "ru": "Код уже активирован или не существует. Без кода тоже можно: бесплатные генерации остаются.",
+        "en": "Code already activated or doesn't exist. You can go without it: free generations stay.",
+        "pl": "Kod już aktywowany albo nie istnieje. Można bez niego: darmowe generacje zostają.",
+    },
+    "bot.logotip_sohrann_poyavitsya": {
+        "ru": "Логотип сохранён — появится на финальной карточке.",
+        "en": "Logo saved — it will appear on the final card.",
+        "pl": "Logo zapisane — pojawi się na ostatniej karcie.",
+    },
+    "bot.na_kartinke_pochti": {
+        "ru": "На картинке почти нет текста. Пришли заметку сообщением.",
+        "en": "Almost no text in the picture. Send the note as a message.",
+        "pl": "Prawie nie ma tekstu na obrazku. Wyślij notatkę wiadomością.",
+    },
+    "bot.na_skrinshote_pochti": {
+        "ru": "На скриншоте почти нет текста. Пришли заметку сообщением или другой скриншот.",
+        "en": "Almost no text in the screenshot. Send the note as a message or another screenshot.",
+        "pl": "Prawie nie ma tekstu na zrzucie ekranu. Wyślij notatkę wiadomością albo inny zrzut.",
+    },
+    "bot.napishi_slovo_posle": {
+        "ru": "Напиши слово после команды: /find кофе — найду карусели с ним в заголовке.",
+        "en": "Write a word after the command: /find coffee — I'll find carousels with it in the title.",
+        "pl": "Napisz słowo po poleceniu: /find kawa — znajdę karuzele z nim w tytule.",
+    },
+    "bot.napishi_tekst_posle": {
+        "ru": "Напиши текст после команды или ответь на сообщение: /share Пять книг о том, как начать — дам ссылку, которая сразу открывает выбор темы.",
+        "en": "Write text after the command or reply to a message: /share Five books about starting — and I'll make a share link.",
+        "pl": "Napisz tekst po poleceniu albo odpowiedz na wiadomość: /share Pięć książek o tym, jak zacząć — a zrobię link do udostępnienia.",
+    },
+    "bot.ne_nashl_raskladku": {
+        "ru": "Не нашёл раскладку этой карусели — собери её заново.",
+        "en": "Couldn't find this carousel's layout — build it again.",
+        "pl": "Nie znalazłem układu tej karuzeli — zbuduj ją ponownie.",
+    },
+    "bot.ne_poluchilos_pererisovat": {
+        "ru": "Не получилось перерисовать карточку — попробуй ещё раз.",
+        "en": "Couldn't redraw the card — try again.",
+        "pl": "Nie udało się przerysować karty — spróbuj jeszcze raz.",
+    },
+    "bot.ne_poluchilos_peresobrat": {
+        "ru": "Не получилось пересобрать, пришли видео заново.",
+        "en": "Couldn't rebuild, send the video again.",
+        "pl": "Nie udało się złożyć ponownie, wyślij wideo jeszcze raz.",
+    },
+    "bot.ne_poluchilos_prochitat": {
+        "ru": "Не получилось прочитать текст со скриншота. Пришли заметку сообщением или картинку побольше.",
+        "en": "Couldn't read text from the screenshot. Send the note as a message or a bigger picture.",
+        "pl": "Nie udało się odczytać tekstu ze zrzutu ekranu. Wyślij notatkę wiadomością albo większy obrazek.",
+    },
+    "bot.ne_poluchilos_prochitat2": {
+        "ru": "Не получилось прочитать текст с картинки. Пришли заметку сообщением.",
+        "en": "Couldn't read text from the picture. Send the note as a message.",
+        "pl": "Nie udało się odczytać tekstu z obrazka. Wyślij notatkę wiadomością.",
+    },
+    "bot.ne_ponyal_datu": {
+        "ru": "Не понял дату. Формат: 31.12.2026",
+        "en": "Didn't understand the date. Format: 31.12.2026",
+        "pl": "Nie zrozumiałem daty. Format: 31.12.2026",
+    },
+    "bot.ne_ponyal_deystvie": {
+        "ru": "Не понял действие, открой /admin заново",
+        "en": "Didn't understand the action, open /admin again",
+        "pl": "Nie zrozumiałem akcji, otwórz /admin ponownie",
+    },
+    "bot.ne_smog_narezat": {
+        "ru": "Не смог нарезать видео. Пришли другой ролик.",
+        "en": "Couldn't slice the video. Send another clip.",
+        "pl": "Nie udało się pociąć wideo. Wyślij inny klip.",
+    },
+    "bot.ne_smog_skachat": {
+        "ru": "Не смог скачать файл, попробуй ещё раз.",
+        "en": "Couldn't download the file, try again.",
+        "pl": "Nie udało się pobrać pliku, spróbuj jeszcze raz.",
+    },
+    "bot.ne_smog_sobrat": {
+        "ru": "Не смог собрать кружок: файл не читается. Пришли другой.",
+        "en": "Couldn't build the video note: file unreadable. Send another one.",
+        "pl": "Nie udało się złożyć wiadomości wideo: plik nieczytelny. Wyślij inny.",
+    },
+    "bot.ne_uspel_obrabotat": {
+        "ru": "Не успел обработать видео за отведённое время. Пришли покороче.",
+        "en": "Didn't process the video in time. Send a shorter one.",
+        "pl": "Nie zdążyłem przetworzyć wideo w czasie. Wyślij krótsze.",
+    },
+    "bot.ne_uspel_sobrat": {
+        "ru": "Не успел собрать за отведённое время. Попробуй ещё раз.",
+        "en": "Didn't finish building in time. Try again.",
+        "pl": "Nie zdążyłem złożyć w czasie. Spróbuj jeszcze raz.",
+    },
+    "bot.neizvestnyy_format": {
+        "ru": "Неизвестный формат.",
+        "en": "Unknown format.",
+        "pl": "Nieznany format.",
+    },
+    "bot.neizvestnyy_preset": {
+        "ru": "Неизвестный пресет.",
+        "en": "Unknown preset.",
+        "pl": "Nieznane ustawienie.",
+    },
+    "bot.neizvestnyy_rezhim": {
+        "ru": "Неизвестный режим.",
+        "en": "Unknown mode.",
+        "pl": "Nieznany tryb.",
+    },
+    "bot.net_dostupa": {
+        "ru": "Нет доступа.",
+        "en": "No access.",
+        "pl": "Brak dostępu.",
+    },
+    "bot.net_karuseli_dlya": {
+        "ru": "Нет карусели для правки",
+        "en": "No carousel to edit",
+        "pl": "Brak karuzeli do edycji",
+    },
+    "bot.nuzhna_kartinka_png": {
+        "ru": "Нужна картинка: PNG, JPG или WEBP.",
+        "en": "Need a picture: PNG, JPG or WEBP.",
+        "pl": "Potrzebny obrazek: PNG, JPG lub WEBP.",
+    },
+    "bot.ochered_zanyata_nazhmi": {
+        "ru": "Очередь занята — нажми рамку через минуту.",
+        "en": "Queue is busy — tap the frame in a minute.",
+        "pl": "Kolejka zajęta — naciśnij ramkę za minutę.",
+    },
+    "bot.ostanavlivayu_posle_tekuschego": {
+        "ru": "Останавливаю после текущего сообщения",
+        "en": "Stopping after the current message",
+        "pl": "Zatrzymuję po bieżącej wiadomości",
+    },
+    "bot.otmeneno": {
+        "ru": "Отменено.",
+        "en": "Cancelled.",
+        "pl": "Anulowano.",
+    },
+    "bot.otmeneno2": {
+        "ru": "Отменено",
+        "en": "Cancelled",
+        "pl": "Anulowano",
+    },
+    "bot.otmenil": {
+        "ru": "Отменил.",
+        "en": "Cancelled.",
+        "pl": "Anulowałem.",
+    },
+    "bot.otpravlyayu": {
+        "ru": "Отправляю",
+        "en": "Sending",
+        "pl": "Wysyłam",
+    },
+    "bot.otvet_komandoy_report": {
+        "ru": "Ответь командой /report на карточку карусели.",
+        "en": "Reply with the /report command to a carousel card.",
+        "pl": "Odpowiedz poleceniem /report na kartę karuzeli.",
+    },
+    "bot.peresborka_ne_ulozhilas": {
+        "ru": "Пересборка не уложилась в лимит времени. Попробуй ещё.",
+        "en": "Rebuild didn't fit the time limit. Try again.",
+        "pl": "Ponowne złożenie nie zmieściło się w limicie czasu. Spróbuj jeszcze raz.",
+    },
+    "bot.peresobirayu": {
+        "ru": "Пересобираю…",
+        "en": "Rebuilding…",
+        "pl": "Składam ponownie…",
+    },
+    "bot.platzh_prishl_no": {
+        "ru": "Платёж пришёл, но счёт не распознан — напиши в поддержку.",
+        "en": "Payment arrived but the receipt is unrecognized — contact support.",
+        "pl": "Płatność dotarła, ale potwierdzenie nie jest rozpoznane — napisz do wsparcia.",
+    },
+    "bot.poslednie_karuseli_pereslat": {
+        "ru": "Последние карусели. 📤 — переслать заново, 🗜 ZIP — файлы для загрузки в Threads/Insta.\nХраню 20 штук, старые уходят сами.",
+        "en": "Recent carousels. 📤 — resend, 🗜 ZIP — files for Threads/Instagram upload.\n\nStored for a week, then erased.",
+        "pl": "Ostatnie karuzele. 📤 — wyślij ponownie, 🗜 ZIP — pliki do wrzucenia w Threads/Instagram.\n\nPrzechowywane tydzień, potem wymazywane.",
+    },
+    "bot.prinimayu_tekst_faylom": {
+        "ru": "Принимаю текст файлом в .txt, .md, .srt или .vtt — пришли такой файл или просто вставь заметку сообщением.",
+        "en": "I accept text as a .txt, .md, .srt or .vtt file — send one or just paste the note.",
+        "pl": "Przyjmuję tekst plikiem .txt, .md, .srt lub .vtt — wyślij taki plik albo po prostu wklej notatkę.",
+    },
+    "bot.prishli_cvet_v": {
+        "ru": "Пришли цвет в HEX, например #FF4A2E или FF4A2E.\nПроверю, на каких шаблонах он читается, и поставлю туда.",
+        "en": "Send a color in HEX, e.g. #FF4A2E or FF4A2E.\nI'll check which templates it reads well on and reply.",
+        "pl": "Wyślij kolor w HEX, np. #FF4A2E lub FF4A2E.\nSprawdzę, na których szablonach się czyta, i odpowiem.",
+    },
+    "bot.prishli_logotip_kartinkoy": {
+        "ru": "Пришли логотип картинкой или файлом PNG (до 5 МБ).\nОн встанет в правый нижний угол финальной карточки.",
+        "en": "Send the logo as a picture or PNG file (up to 5 MB).\nIt will sit in the bottom-right corner of the final card.",
+        "pl": "Wyślij logo obrazkiem albo plikiem PNG (do 5 MB).\nStanie w prawym dolnym rogu ostatniej karty.",
+    },
+    "bot.prishli_novuyu_zametku": {
+        "ru": "Пришли новую заметку, ссылку или голосовое — соберу следующую карусель.",
+        "en": "Send a new note, link or voice message — I'll build the next carousel.",
+        "pl": "Wyślij nową notatkę, link albo wiadomość głosową — zbuduję następną karuzelę.",
+    },
+    "bot.prishli_svoy_zagolovok": {
+        "ru": "Пришли свой заголовок одной строкой — до 80 символов. Длиннее обрежу с многоточием.",
+        "en": "Send your own title in one line — up to 80 characters. Longer gets trimmed with an ellipsis.",
+        "pl": "Wyślij własny tytuł jedną linią — do 80 znaków. Dłuższy przytnę z wielokropkiem.",
+    },
+    "bot.prishli_tekst_karusel": {
+        "ru": "Пришли текст (карусель) или видео (кружок) — или выбери в меню.",
+        "en": "Send text (carousel) or video (video note) — or pick from the menu.",
+        "pl": "Wyślij tekst (karuzela) albo wideo (wiadomość wideo) — lub wybierz z menu.",
+    },
+    "bot.prishli_tekst_rassylki": {
+        "ru": "📣 Пришли текст рассылки — сначала покажу превью тебе. /cancel отменяет.",
+        "en": "📣 Send the broadcast text — I'll show you a preview first. /cancel cancels.",
+        "pl": "📣 Wyślij tekst rozesłania — najpierw pokażę ci podgląd. /cancel anuluje.",
+    },
+    "bot.prishli_tekst_zametku": {
+        "ru": "Пришли текст: заметку, пост, расшифровку голосового — или ссылку на статью.\n\nОт 40 символов. Я достану заголовок и разложу суть на 5–7 карточек, а из короткой заметки сделаю одну карточку-цитату.",
+        "en": "Send text: a note, post, voice transcript — or a link to an article.\n\nFrom 40 characters; shorter works too, as a single quote card.",
+        "pl": "Wyślij tekst: notatkę, post, transkrypcję wiadomości głosowej — albo link do artykułu.\n\nOd 40 znaków; krótszy też zadziała, jako pojedyncza karta cytatu.",
+    },
+    "bot.prishli_video_ili": {
+        "ru": "Пришли видео или кружок до 60 секунд.\n\nРаспознаю речь, наложу крупные субтитры (караоке-подсветка) и рамку.",
+        "en": "Send a video or video note up to 60 seconds.\n\nI'll recognize speech, overlay big karaoke-style subtitles and return a circle.",
+        "pl": "Wyślij wideo lub wiadomość wideo do 60 sekund.\n\nRozpoznam mowę, nałożę duże napisy w stylu karaoke i zwrócę kółeczko.",
+    },
+    "bot.priyatnoy_raboty": {
+        "ru": "Приятной работы!",
+        "en": "Enjoy your work!",
+        "pl": "Przyjemnej pracy!",
+    },
+    "bot.pustoy_tekst_prishli": {
+        "ru": "Пустой текст — пришли саму рассылку.",
+        "en": "Empty text — send the actual broadcast.",
+        "pl": "Pusty tekst — wyślij właściwe rozesłanie.",
+    },
+    "bot.pustoy_tekst_prishli2": {
+        "ru": "Пустой текст — пришли, что написать на карточке.",
+        "en": "Empty text — send what to write on the card.",
+        "pl": "Pusty tekst — wyślij, co napisać na karcie.",
+    },
+    "bot.pustoy_zagolovok_prishli": {
+        "ru": "Пустой заголовок. Пришли текст или выбери вариант кнопкой.",
+        "en": "Empty title. Send text or pick a variant with a button.",
+        "pl": "Pusty tytuł. Wyślij tekst albo wybierz wariant przyciskiem.",
+    },
+    "bot.pustoy_zagolovok_prishli2": {
+        "ru": "Пустой заголовок — пришли текст.",
+        "en": "Empty title — send text.",
+        "pl": "Pusty tytuł — wyślij tekst.",
+    },
+    "bot.ramku_mozhno_pomenyat": {
+        "ru": "Рамку можно поменять:",
+        "en": "The frame can be changed:",
+        "pl": "Ramkę można zmienić:",
+    },
+    "bot.raspoznayu_rech": {
+        "ru": "🎧 Распознаю речь…",
+        "en": "🎧 Recognizing speech…",
+        "pl": "🎧 Rozpoznaję mowę…",
+    },
+    "bot.rech_ne_rasslyshal": {
+        "ru": "Речь не расслышал. Пришли голосовое ближе к микрофону или просто текстом.",
+        "en": "Couldn't make out the speech. Send a voice message closer to the mic or just text.",
+        "pl": "Nie dosłyszałem mowy. Wyślij wiadomość głosową bliżej mikrofonu albo po prostu tekst.",
+    },
+    "bot.scht_v_chate": {
+        "ru": "Счёт в чате выше.",
+        "en": "Count in the chat is higher.",
+        "pl": "Licznik w czacie jest wyższy.",
+    },
+    "bot.seychas_sobirayu_tvoyu": {
+        "ru": "Сейчас собираю твою же карусель — дождись и нажми шаблон снова.",
+        "en": "I'm currently building your carousel — wait and tap the template again.",
+        "pl": "Właśnie składam twoją karuzelę — poczekaj i naciśnij szablon ponownie.",
+    },
+    "bot.skachivayu_i_slushayu": {
+        "ru": "⏳ Скачиваю и слушаю голосовое…",
+        "en": "⏳ Downloading and listening to the voice message…",
+        "pl": "⏳ Pobieram i słucham wiadomości głosowej…",
+    },
+    "bot.skachivayu_video": {
+        "ru": "⏳ Скачиваю видео…",
+        "en": "⏳ Downloading video…",
+        "pl": "⏳ Pobieram wideo…",
+    },
+    "bot.snachala_vyberi_shablon": {
+        "ru": "Сначала выбери шаблон",
+        "en": "Pick a template first",
+        "pl": "Najpierw wybierz szablon",
+    },
+    "bot.sobirayu_csv": {
+        "ru": "Собираю CSV",
+        "en": "Building CSV",
+        "pl": "Składam CSV",
+    },
+    "bot.sobirayu_kartochki": {
+        "ru": "Собираю карточки…",
+        "en": "Building cards…",
+        "pl": "Składam karty…",
+    },
+    "bot.ssylka_na_vitrinu": {
+        "ru": "Ссылка на витрину протухла или битая — живут они 30 дней. Свежая подборка: /showcase",
+        "en": "Showcase link expired or broken — they live 30 days. Fresh selection: /showcase",
+        "pl": "Link do witryny wygasł albo jest zepsuty — żyją 30 dni. Świeży wybór: /showcase",
+    },
+    "bot.stil_subtitrov_dlya": {
+        "ru": "Стиль субтитров для твоих кружков:",
+        "en": "Subtitle style for your video notes:",
+        "pl": "Styl napisów dla twoich wiadomości wideo:",
+    },
+    "bot.takoy_cvet_slivaetsya": {
+        "ru": "Такой цвет сливается с фоном на всех шаблонах — карточки будут нечитаемы. Выбери посветлее или потемнее.",
+        "en": "This color blends into the background on every template — cards would be unreadable. Pick a lighter one.",
+        "pl": "Ten kolor zlewa się z tłem na wszystkich szablonach — karty byłyby nieczytelne. Wybierz jaśniejszy.",
+    },
+    "bot.takoy_kartochki_v": {
+        "ru": "Такой карточки в этой карусели нет.",
+        "en": "No such card in this carousel.",
+        "pl": "Nie ma takiej karty w tej karuzeli.",
+    },
+    "bot.tekst_dlya_ssylki": {
+        "ru": "Текст для ссылки длинный: Telegram пропускает в неё не больше 64 символов — это примерно 45 латинских или 22 кириллических. Такое лучше прислать сообщением, карусель соберётся сразу.",
+        "en": "Text too long for a link: Telegram allows no more than 64 characters — that's about 4-5 words.",
+        "pl": "Tekst za długi do linku: Telegram przepuszcza nie więcej niż 64 znaki — to około 4-5 słów.",
+    },
+    "bot.tekst_poteryalsya_prishli": {
+        "ru": "Текст потерялся. Пришли его ещё раз.",
+        "en": "Text got lost. Send it again.",
+        "pl": "Tekst się zgubił. Wyślij go jeszcze raz.",
+    },
+    "bot.trial_uzhe_byl": {
+        "ru": "Триал уже был использован.",
+        "en": "Trial has already been used.",
+        "pl": "Trial został już wykorzystany.",
+    },
+    "bot.tvoy_kruzhok_esch": {
+        "ru": "Твой кружок ещё собирается — дождись его.",
+        "en": "Your video note is still building — wait for it.",
+        "pl": "Twoja wiadomość wideo jeszcze się składa — poczekaj na nią.",
+    },
+    "bot.ubral_cvet_i": {
+        "ru": "Убрал цвет и логотип",
+        "en": "Removed color and logo",
+        "pl": "Usunąłem kolor i logo",
+    },
+    "bot.udaleno": {
+        "ru": "Удалено",
+        "en": "Deleted",
+        "pl": "Usunięte",
+    },
+    "bot.v_albome_net": {
+        "ru": "В альбоме нет ни подписи, ни читаемого текста. Пришли текст заметки сообщением — соберу карусель из него.",
+        "en": "No caption and no readable text in the album. Send the note text as a message — I'll build the carousel.",
+        "pl": "W albumie nie ma ani podpisu, ani czytelnego tekstu. Wyślij tekst notatki wiadomością — zbuduję karuzelę.",
+    },
+    "bot.v_fayle_ne": {
+        "ru": "В файле не нашёл текста. Пришли заметку сообщением.",
+        "en": "Found no text in the file. Send the note as a message.",
+        "pl": "Nie znalazłem tekstu w pliku. Wyślij notatkę wiadomością.",
+    },
+    "bot.v_ssylke_net": {
+        "ru": "В ссылке нет читаемого текста — Telegram пропускает в неё не больше 64 символов. Пришли заметку сообщением или файлом .txt/.srt.",
+        "en": "No readable text in the link — Telegram allows no more than 64 characters in it. Send the note as a message or a .txt/.srt file.",
+        "pl": "Brak czytelnego tekstu w linku — Telegram przepuszcza w nim nie więcej niż 64 znaki. Wyślij notatkę wiadomością albo plikiem .txt/.srt.",
+    },
+    "bot.video_uzhe_ne": {
+        "ru": "Видео уже не актуально — пришли его снова.",
+        "en": "Video is no longer relevant — send it again.",
+        "pl": "Wideo nie jest już aktualne — wyślij je ponownie.",
+    },
+    "bot.video_uzhe_ne2": {
+        "ru": "Видео уже не в памяти — пришли его заново.",
+        "en": "Video is no longer in memory — send it again.",
+        "pl": "Wideo nie jest już w pamięci — wyślij je ponownie.",
+    },
+    "bot.vitrina_poka_pusta": {
+        "ru": "Витрина пока пуста: собери карусель и нажми «📢 В витрину» — твоя станет первой.",
+        "en": "Showcase is empty so far: build a carousel and tap «📢 To showcase» — yours will be first.",
+        "pl": "Witryna póki co pusta: zbuduj karuzelę i naciśnij «📢 Do witryny» — twoja będzie pierwsza.",
+    },
+    "bot.vozvrat_otpravlen": {
+        "ru": "Возврат отправлен.",
+        "en": "Refund sent.",
+        "pl": "Zwrot wysłany.",
+    },
+    "bot.vyberi_zagolovok": {
+        "ru": "Выбери заголовок",
+        "en": "Pick a title",
+        "pl": "Wybierz tytuł",
+    },
+    "bot.zagolovok_dlinnee_80": {
+        "ru": "Заголовок длиннее 80 символов — обрезал и поставил многоточие.",
+        "en": "Title over 80 characters — trimmed with an ellipsis.",
+        "pl": "Tytuł dłuższy niż 80 znaków — przycięty z wielokropkiem.",
+    },
+    "bot.zagolovok_dlinnee_802": {
+        "ru": "Заголовок длиннее 80 символов — обрезал с многоточием.",
+        "en": "Title over 80 characters — trimmed with an ellipsis.",
+        "pl": "Tytuł dłuższy niż 80 znaków — przycięty z wielokropkiem.",
+    },
+    "bot.zhaloba_otklonena": {
+        "ru": "Жалоба отклонена.",
+        "en": "Report rejected.",
+        "pl": "Zgłoszenie odrzucone.",
+    },
+    "bot.zhaloba_prinyata_moderator": {
+        "ru": "Жалоба принята — модератор посмотрит. Спасибо.",
+        "en": "Report accepted — a moderator will look. Thanks.",
+        "pl": "Zgłoszenie przyjęte — moderator zobaczy. Dzięki.",
+    },
+    "bot.zhdu_kartinku_ili": {
+        "ru": "Жду картинку или PNG-файл, а не текст. /cancel — отмена.",
+        "en": "Waiting for a picture or PNG file, not text. /cancel — cancel.",
+        "pl": "Czekam na obrazek albo plik PNG, nie tekst. /cancel — anuluj.",
+    },
+    "bot.zvuk_tvoih_kruzhkov": {
+        "ru": "Звук твоих кружков:",
+        "en": "Sound of your video notes:",
+        "pl": "Dźwięk twoich wiadomości wideo:",
+    },
 }
 
 

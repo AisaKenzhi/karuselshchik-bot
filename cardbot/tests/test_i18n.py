@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from cardbot.bot import lang_keyboard, menu_keyboard
@@ -71,3 +73,16 @@ def test_menu_and_lang_keyboards_follow_language(tmp_path):
 def test_core_strings_are_translated(lang):
     for key in ("start.body", "help.body", "refusal", "theme.prompt"):
         assert t(lang, key, themes=8, bot="bot", limit=5, chars=10)
+
+
+def test_raw_literals_ratchet():
+    """R10.12: литералы вне каталога не растут. Порог уменьшается по мере миграции."""
+    import subprocess
+    import sys as _sys
+
+    out = subprocess.run(
+        [_sys.executable, "scripts/i18n_scan.py"],
+        capture_output=True, text=True, cwd=Path(__file__).parent.parent,
+    ).stdout
+    total = int(out.strip().rsplit(":", 1)[1])
+    assert total <= 97, f"литералов вне каталога: {total} > 97"
