@@ -69,7 +69,7 @@ from .metrics import (
     format_stats,
 )
 from .ocr import OcrError
-from .payments import STARS, parse_payload, pro_payload
+from .payments import STARS, pack_payload, parse_any_payload, price_for, pro_payload
 from .quota import _parse_day
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
 from .share import decode_share_text, encode_share_text
@@ -302,9 +302,14 @@ def pro_keyboard(app: App, user_id: int | None = None) -> InlineKeyboardMarkup:
     settings = app.settings
     builder = InlineKeyboardBuilder()
     if user_id is None or app.flags.enabled("stars", user_id):
+        price = price_for(settings, app.quota, user_id) if user_id else settings.pro_stars
         builder.button(
-            text=f"⭐ PRO на {settings.pro_days} дней — {settings.pro_stars} звёзд",
+            text=f"⭐ PRO на {settings.pro_days} дней — {price} звёзд",
             callback_data="pro:buy",
+        )
+        builder.button(
+            text=f"🎟 Пакет {settings.pack_size} генераций — {settings.pack_stars} звёзд",
+            callback_data="pro:pack",
         )
     if user_id is not None and app.quota.trial_available(user_id):
         builder.button(
@@ -1154,9 +1159,28 @@ async def on_pro_trial(callback: CallbackQuery, app: App) -> None:
     await callback.answer("Приятной работы!")
 
 
+@router.callback_query(F.data == "pro:pack")
+async def on_pack_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
+    settings = app.settings
+    await bot.send_invoice(
+        chat_id=callback.from_user.id,
+        title=f"Пакет {settings.pack_size} генераций",
+        description="Тратятся, когда дневной лимит исчерпан. Не сгорают.",
+        payload=pack_payload(callback.from_user.id, settings.pack_size),
+        provider_token="",
+        currency=STARS,
+        prices=[
+            LabeledPrice(label=f"Пакет {settings.pack_size}", amount=settings.pack_stars)
+        ],
+        start_parameter="pack",
+    )
+    await callback.answer("Счёт в чате выше.")
+
+
 @router.callback_query(F.data == "pro:buy")
 async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
     settings = app.settings
+    price = price_for(settings, app.quota, callback.from_user.id)
     await bot.send_invoice(
         chat_id=callback.from_user.id,
         title=f"PRO на {settings.pro_days} дней",
@@ -1165,7 +1189,7 @@ async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
         provider_token="",
         currency=STARS,
         prices=[
-            LabeledPrice(label=f"PRO {settings.pro_days} дней", amount=settings.pro_stars)
+            LabeledPrice(label=f"PRO {settings.pro_days} дней", amount=price)
         ],
         start_parameter="pro",
     )
@@ -1174,8 +1198,8 @@ async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
 
 @router.pre_checkout_query()
 async def on_pre_checkout(query: PreCheckoutQuery, app: App) -> None:
-    parsed = parse_payload(query.invoice_payload)
-    if parsed is None or parsed[0] != query.from_user.id:
+    parsed = parse_any_payload(query.invoice_payload)
+    if parsed is None or parsed[1] != query.from_user.id:
         await query.answer(ok=False, error_message="Счёт выставлен другому аккаунту.")
         return
     await query.answer(ok=True)
@@ -1184,25 +1208,41 @@ async def on_pre_checkout(query: PreCheckoutQuery, app: App) -> None:
 @router.message(F.successful_payment)
 async def on_paid(message: Message, app: App) -> None:
     payment = message.successful_payment
-    parsed = parse_payload(payment.invoice_payload)
-    if parsed is None or parsed[0] != message.from_user.id:
+    parsed = parse_any_payload(payment.invoice_payload)
+    if parsed is None or parsed[1] != message.from_user.id:
         log.warning("payment without our payload: %s", payment.invoice_payload)
         await message.answer("Платёж пришёл, но счёт не распознан — напиши в поддержку.")
         return
-    _user_id, days = parsed
+    kind, _user_id, count = parsed
     fresh = app.payments.record(
         payment.telegram_payment_charge_id,
         message.from_user.id,
         payment.total_amount,
-        days,
+        count,
     )
+    receipt_line = (
+        f"Чек: <code>{html.escape(payment.telegram_payment_charge_id)}</code>"
+    )
+    if kind == "pack":
+        balance = app.quota.credits(message.from_user.id)
+        if fresh:
+            balance = app.quota.add_credits(message.from_user.id, count)
+        await message.answer(
+            f"✅ Оплата принята: {payment.total_amount} ⭐.\n"
+            f"Пакет зачислен: на балансе {balance} генераций. {receipt_line}",
+            parse_mode="HTML",
+            reply_markup=menu_keyboard(app),
+        )
+        return
+    days = count
     until = app.quota.plan_until(message.from_user.id)
     if fresh:
         until = app.quota.extend_pro(message.from_user.id, days)
+        # R6.5: заплативший фиксирует свою цену — повышение его не коснётся
+        app.quota.lock_price(message.from_user.id, payment.total_amount)
     await message.answer(
         f"✅ Оплата принята: {payment.total_amount} ⭐.\n"
-        f"PRO на {days} дней до {until:%d.%m.%Y}. Чек: "
-        f"<code>{html.escape(payment.telegram_payment_charge_id)}</code>",
+        f"PRO на {days} дней до {until:%d.%m.%Y}. {receipt_line}",
         parse_mode="HTML",
         reply_markup=menu_keyboard(app),
     )

@@ -90,7 +90,9 @@ class Nudges:
             if "renew_at" not in columns:
                 conn.execute("ALTER TABLE nudges ADD COLUMN renew_at TEXT")
             if "renew_optout" not in columns:
-                conn.execute("ALTER TABLE nudges ADD COLUMN renew_optout INTEGER NOT NULL DEFAULT 0")
+                conn.execute(
+                    "ALTER TABLE nudges ADD COLUMN renew_optout INTEGER NOT NULL DEFAULT 0"
+                )
 
     def _row(self, user_id: int) -> tuple[str | None, str | None, str | None]:
         with open_db(self.path) as conn:

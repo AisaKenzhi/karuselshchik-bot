@@ -34,6 +34,9 @@ class Settings:
     pro_days: int = 30
     trial_days: int = 3
     pro_stars: int = 100
+    pro_stars_b: int = 100
+    pack_size: int = 20
+    pack_stars: int = 50
     referral_days: int = 7
     reminder_hours: int = 24
     admin_ids: str = ""
@@ -142,6 +145,9 @@ class Settings:
             pro_days=_int_env("PRO_DAYS", 30),
             trial_days=_int_env("TRIAL_DAYS", 3),
             pro_stars=_int_env("PRO_STARS", 100),
+            pro_stars_b=_int_env("PRO_STARS_B", 100),
+            pack_size=_int_env("PACK_SIZE", 20),
+            pack_stars=_int_env("PACK_STARS", 50),
             referral_days=_int_env("REFERRAL_DAYS", 7),
             reminder_hours=_int_env("REMINDER_HOURS", 24),
             admin_ids=os.getenv("ADMIN_IDS", "").strip(),

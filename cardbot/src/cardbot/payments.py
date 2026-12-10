@@ -59,6 +59,46 @@ def parse_payload(payload: str) -> tuple[int, int] | None:
     return user_id, days
 
 
+def pack_payload(user_id: int, count: int) -> str:
+    return f"pack:{user_id}:{count}"
+
+
+def parse_any_payload(payload: str) -> tuple[str, int, int] | None:
+    """Разбор любого нашего payload: ('pro'|'pack', user_id, количество).
+
+    pro — количество дней, pack — количество генераций.
+    """
+    head, _, rest = payload.partition(":")
+    if head not in ("pro", "pack") or not rest:
+        return None
+    raw_user, _, raw_count = rest.partition(":")
+    if not raw_count or ":" in raw_count:
+        return None
+    try:
+        user_id = int(raw_user)
+        count = int(raw_count)
+    except ValueError:
+        return None
+    if user_id <= 0 or count <= 0:
+        return None
+    return head, user_id, count
+
+
+def price_for(settings, quota, user_id: int) -> int:
+    """Цена PRO для пользователя: когорта эксперимента, но не выше зафиксированной.
+
+    R6.5: новые пользователи распределяются по когортам A/B с разной ценой;
+    тот, кто уже платил, никогда не видит повышения — действует минимум.
+    """
+    cohort_price = (
+        settings.pro_stars if quota.cohort(user_id) == "A" else settings.pro_stars_b
+    )
+    locked = quota.price_lock(user_id)
+    if locked is not None:
+        return min(locked, cohort_price)
+    return cohort_price
+
+
 class Payments:
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)

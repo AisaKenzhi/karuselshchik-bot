@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS users (
     plan TEXT NOT NULL DEFAULT 'free',
     plan_until TEXT,
     username TEXT,
-    first_seen TEXT
+    first_seen TEXT,
+    cohort TEXT,
+    price_lock INTEGER
 );
 CREATE TABLE IF NOT EXISTS usage (
     user_id INTEGER NOT NULL,
@@ -36,6 +38,10 @@ CREATE TABLE IF NOT EXISTS bans (
 CREATE TABLE IF NOT EXISTS trials (
     user_id INTEGER PRIMARY KEY,
     granted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pack_credits (
+    user_id INTEGER PRIMARY KEY,
+    credits INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -130,6 +136,7 @@ class QuotaStore:
         with self._connect() as conn:
             conn.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+            conn.execute("DELETE FROM pack_credits WHERE user_id = ?", (user_id,))
 
     def activity(self, since: str) -> dict[int, set[str]]:
         """Кто в какие дни пользовался ботом; since — первая нужная дата (iso)."""
@@ -424,8 +431,79 @@ class QuotaStore:
         used = self.used_today(user_id, now)
         return Quota(used < limit, used, limit, plan, utc_day(now))
 
+    def cohort(self, user_id: int) -> str:
+        """Когорта ценового эксперимента: назначается один раз и навсегда.
+
+        Распределение по user_id — детерминированное, без состояния гонки:
+        чётные в A, нечётные в B. Воспроизводимо и не меняется со временем.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT cohort FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        if row is not None and row["cohort"]:
+            return str(row["cohort"])
+        assigned = "A" if user_id % 2 == 0 else "B"
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE users SET cohort = ? WHERE user_id = ? AND cohort IS NULL",
+                (assigned, user_id),
+            )
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT cohort FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return str(row["cohort"]) if row is not None and row["cohort"] else assigned
+
+    def lock_price(self, user_id: int, stars: int) -> int:
+        """Фиксирует цену платящего: храним минимум — цена никогда не растёт."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT price_lock FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+            current = int(row["price_lock"]) if row is not None and row["price_lock"] else None
+            if current is None or stars < current:
+                conn.execute(
+                    "UPDATE users SET price_lock = ? WHERE user_id = ?",
+                    (stars, user_id),
+                )
+                return stars
+        return current
+
+    def price_lock(self, user_id: int) -> int | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT price_lock FROM users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        if row is None or row["price_lock"] is None:
+            return None
+        return int(row["price_lock"])
+
+    def credits(self, user_id: int) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT credits FROM pack_credits WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return int(row["credits"]) if row else 0
+
+    def add_credits(self, user_id: int, count: int) -> int:
+        """Начисляет пакет генераций; возвращает новый баланс."""
+        if count <= 0:
+            raise ValueError(f"пакет должен быть положительным, получено {count}")
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO pack_credits (user_id, credits) VALUES (?, ?) "
+                "ON CONFLICT(user_id) DO UPDATE SET credits = credits + excluded.credits",
+                (user_id, count),
+            )
+        return self.credits(user_id)
+
     def consume(self, user_id: int, now: datetime | None = None) -> Quota:
-        """Атомарно списывает одно действие. Возвращает состояние после попытки."""
+        """Атомарно списывает одно действие. Возвращает состояние после попытки.
+
+        Дневной лимит исчерпан, но есть купленный пакет — тратится кредит пакета,
+        а не отказ: пакеты для тех, кто делает контент пачками, но редко.
+        """
         day = utc_day(now)
         plan = self.plan(user_id)
         limit = self.limit_for(plan)
@@ -437,6 +515,17 @@ class QuotaStore:
             ).fetchone()
             used = int(row["used"]) if row else 0
             if used >= limit:
+                credit_row = conn.execute(
+                    "SELECT credits FROM pack_credits WHERE user_id = ?", (user_id,)
+                ).fetchone()
+                balance = int(credit_row["credits"]) if credit_row else 0
+                if balance > 0:
+                    conn.execute(
+                        "UPDATE pack_credits SET credits = credits - 1 WHERE user_id = ?",
+                        (user_id,),
+                    )
+                    conn.execute("COMMIT")
+                    return Quota(True, used, limit, plan, day)
                 conn.execute("COMMIT")
                 return Quota(False, used, limit, plan, day)
             conn.execute(

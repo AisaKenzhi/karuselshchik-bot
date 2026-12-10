@@ -5,7 +5,8 @@
 действий админа, версия 3 — username и дату регистрации в таблице пользователей,
 версия 4 — таблицу банов, версия 5 — флаги функций, версия 6 — акцент
 пользователя для карточек, версия 7 — выданные триалы, версия 8 — отметки возвратов
-в платежах; всё остальное создаётся через
+в платежах, версия 9 — баланс пакетов генераций,
+версия 10 — ценовые когорты и зафиксированная цена; всё остальное создаётся через
 `CREATE TABLE IF NOT EXISTS`.
 """
 
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from .db import ClosingConnection
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 10
 
 Step = Callable[[sqlite3.Connection], None]
 
@@ -84,6 +85,38 @@ def _flags_table(conn: sqlite3.Connection) -> None:
     )
 
 
+def _price_cohorts(conn: sqlite3.Connection) -> None:
+    """Когорта эксперимента и индивидуально зафиксированная цена.
+
+    price_lock: раз пользователь заплатил по цене, она для него не растёт —
+    храним минимальную цену, которую он когда-либо видел как платящий.
+    """
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS users ("
+        " user_id INTEGER PRIMARY KEY,"
+        " plan TEXT NOT NULL DEFAULT 'free',"
+        " plan_until TEXT,"
+        " username TEXT,"
+        " first_seen TEXT,"
+        " cohort TEXT,"
+        " price_lock INTEGER)"
+    )
+    columns = _columns(conn, "users")
+    if "cohort" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN cohort TEXT")
+    if "price_lock" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN price_lock INTEGER")
+
+
+def _pack_credits(conn: sqlite3.Connection) -> None:
+    """Баланс разовых генераций: покупка пакетом, списывается при исчерпании лимита."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS pack_credits ("
+        " user_id INTEGER PRIMARY KEY,"
+        " credits INTEGER NOT NULL DEFAULT 0)"
+    )
+
+
 def _payment_refunds(conn: sqlite3.Connection) -> None:
     """refunded_at в payments: возврат строго один раз на чек."""
     conn.execute(
@@ -131,6 +164,8 @@ STEPS: dict[int, Step] = {
     6: _brand_table,
     7: _trials_table,
     8: _payment_refunds,
+    9: _pack_credits,
+    10: _price_cohorts,
 }
 
 
