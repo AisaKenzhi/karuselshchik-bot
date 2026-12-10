@@ -47,7 +47,7 @@ from .cards.previews import preview_paths
 from .cards.render import CardRenderer, render_slide
 from .cards.themes import DEFAULT_THEME, THEMES
 from .circle.render import VideoNoteError, VideoTooLong, build_video_note
-from .circle.subs import Cue, Word
+from .circle.subs import SUB_STYLES, Cue, Word
 from .circle.transcribe import TranscriberUnavailable
 from .export import users_csv
 from .factcheck import numbers_warning
@@ -70,6 +70,7 @@ from .metrics import (
 )
 from .ocr import OcrError
 from .payments import STARS, pack_payload, parse_any_payload, price_for, pro_payload
+from .prefs import Prefs
 from .quota import _parse_day
 from .service import CIRCLE_ACCENT, App, build_carousel, build_circle, carousel_pdf, cleanup
 from .share import decode_share_text, encode_share_text
@@ -2138,6 +2139,54 @@ async def _render_carousel(
     await state.clear()
 
 
+STYLE_LABELS = {
+    "classic": "Классика — белый караоке-текст снизу",
+    "big": "Крупно — большие буквы, жирная обводка",
+    "minimal": "Минимал — мелкий строчный текст",
+    "top": "Сверху — подпись над лицом",
+    "keywords": "Только ключевые — без стоп-слов",
+}
+
+
+@router.message(F.text == "/substyle")
+async def on_substyle(message: Message, app: App) -> None:
+    if not addressed_to_bot(message, app.settings.bot_username):
+        return
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+    from .circle.subs import SUB_STYLES
+    from .prefs import Prefs
+
+    current = Prefs(app.settings.db_path).sub_style(message.from_user.id)
+    builder = InlineKeyboardBuilder()
+    for name in SUB_STYLES:
+        mark = "✓ " if name == current else ""
+        builder.button(
+            text=f"{mark}{STYLE_LABELS.get(name, name)}", callback_data=f"substyle:{name}"
+        )
+    builder.adjust(1)
+    await message.answer(
+        "Стиль субтитров для твоих кружков:", reply_markup=builder.as_markup()
+    )
+
+
+@router.callback_query(F.data.startswith("substyle:"))
+async def on_substyle_pick(callback: CallbackQuery, app: App) -> None:
+    from .prefs import Prefs
+
+    name = callback.data.removeprefix("substyle:")
+    try:
+        Prefs(app.settings.db_path).set_sub_style(callback.from_user.id, name)
+    except ValueError:
+        await callback.answer("Неизвестный пресет.", show_alert=True)
+        return
+    await callback.message.edit_text(
+        f"Стиль субтитров: {STYLE_LABELS.get(name, name)}. Применится к следующим кружкам.",
+        reply_markup=menu_keyboard(app),
+    )
+    await callback.answer()
+
+
 @router.message(Flow.video, F.video | F.video_note)
 async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> None:
     media = message.video_note or message.video
@@ -2222,6 +2271,9 @@ async def on_video(message: Message, app: App, state: FSMContext, bot: Bot) -> N
                 size=app.settings.circle_size,
                 max_seconds=app.settings.max_circle_seconds,
                 work_dir=app.settings.work_dir,
+                style=SUB_STYLES[
+                    Prefs(app.settings.db_path).sub_style(user_id)
+                ],
             )
             app.metrics.timing("circle", (time.perf_counter() - started) * 1000)
     except Overloaded as exc:

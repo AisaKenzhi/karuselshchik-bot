@@ -205,11 +205,15 @@ def build_circle(
     size: int = 640,
     max_seconds: float = 60.0,
     work_dir: Path | None = None,
+    style=None,
 ) -> CircleResult:
     words = transcriber.words(source)
     cues = make_cues(words)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"circle-{frame}.mp4"
+    kwargs = {}
+    if style is not None:
+        kwargs["style"] = style
     build_video_note(
         source,
         out_path,
@@ -220,6 +224,7 @@ def build_circle(
         size=size,
         max_seconds=max_seconds,
         work_dir=work_dir,
+        **kwargs,
     )
     return CircleResult(out_path, cues, frame, " ".join(word.text for word in words))
 

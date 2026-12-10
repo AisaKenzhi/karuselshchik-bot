@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from .frames import render_frame
-from .subs import Cue, to_ass
+from .subs import DEFAULT_STYLE, SUB_STYLES, Cue, SubStyle, to_ass
 
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "ffprobe"
@@ -73,6 +73,7 @@ def build_video_note(
     work_dir: Path | None = None,
     offset: float = 0.0,
     length: float | None = None,
+    style: SubStyle = SUB_STYLES[DEFAULT_STYLE],
 ) -> Path:
     """Режет видео в квадрат, вжигает субтитры и рамку, отдаёт mp4 под video_note.
 
@@ -86,7 +87,20 @@ def build_video_note(
     tmp = Path(tempfile.mkdtemp(prefix="circle-", dir=str(work_dir) if work_dir else None))
     try:
         ass_path = tmp / "subs.ass"
-        ass_path.write_text(to_ass(cues, width=size, height=size, accent=_rgb(accent)))
+        ass_path.write_text(
+            to_ass(
+                cues,
+                width=size,
+                height=size,
+                accent=_rgb(accent),
+                size=style.size,
+                outline=style.outline,
+                margin_v=style.margin_v,
+                uppercase=style.uppercase,
+                alignment=style.position,
+                keywords_only=style.keywords_only,
+            )
+        )
         frame_path = render_frame(
             frame, tmp / "frame.png", size=size, accent=accent, handle=handle
         )

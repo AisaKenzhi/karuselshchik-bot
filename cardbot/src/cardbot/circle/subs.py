@@ -19,6 +19,55 @@ FADE = 60
 _ILLEGAL = re.compile(r"[{}\\]")
 _SPACES = re.compile(r"\s+")
 
+# Позиции в ASS-терминах: 2 — низ по центру, 8 — верх по центру, 5 — середина.
+POS_BOTTOM = 2
+POS_MIDDLE = 5
+POS_TOP = 8
+
+# Короткие русские стоп-слова — не тянут смысла, в «keyword»-пресете пропускаются.
+STOPWORDS = frozenset(
+    "и в во не что он на я с со как а то все она так его но да ты к у же вы за бы по "
+    "только ей мне было вот от меня еще нет о из ему теперь когда даже ну вдруг ли если "
+    "уже или ни быть был него до вас нибудь опять уж вам ведь там потом себя ничего ей "
+    "может они тут где есть надо ней для мы тебя их чем была сам чтоб без будто чего раз "
+    "тоже себе под будет ж тогда кто этот того потому этого какой совсем ним здесь этом "
+    "один почти мой тем чтобы нее сейчас были куда зачем всех никогда можно при наконец "
+    "два об другой хоть после над больше тот через эти нас про всего них какая много "
+    "разве три эту моя впрочем хорошо свою этой перед иногда лучше чуть том нельзя такой "
+    "им более всегда конечно всю между".split()
+)
+
+
+@dataclass(frozen=True)
+class SubStyle:
+    """Пресет оформления субтитров (R5.2) — как в CapCut."""
+
+    name: str
+    size: int = 50
+    outline: int = 5
+    margin_v: int = 112
+    position: int = POS_BOTTOM
+    uppercase: bool = True
+    keywords_only: bool = False
+
+
+SUB_STYLES: dict[str, SubStyle] = {
+    "classic": SubStyle("classic"),
+    "big": SubStyle("big", size=64, outline=7, margin_v=96),
+    "minimal": SubStyle(
+        "minimal", size=38, outline=2, margin_v=90, uppercase=False
+    ),
+    "top": SubStyle("top", margin_v=80, position=POS_TOP),
+    "keywords": SubStyle("keywords", size=58, outline=6, keywords_only=True),
+}
+DEFAULT_STYLE = "classic"
+
+
+def is_keyword(text: str) -> bool:
+    """Ключевое ли слово: длинное и не стоп-слово. Грубо, но честно — без NLP."""
+    clean = re.sub(r"[^\w]", "", text.lower())
+    return len(clean) >= 4 and clean not in STOPWORDS
+
 
 @dataclass(frozen=True)
 class Word:
@@ -114,11 +163,13 @@ def ass_color(rgb: tuple[int, int, int], alpha: int = 0) -> str:
     return f"&H{alpha:02X}{b:02X}{g:02X}{r:02X}"
 
 
-def cue_line(cue: Cue, *, uppercase: bool = True) -> str:
+def cue_line(cue: Cue, *, uppercase: bool = True, keywords_only: bool = False) -> str:
     parts: list[str] = []
     for position, word in enumerate(cue.words):
         text = sanitize(word.text)
         if not text:
+            continue
+        if keywords_only and not is_keyword(word.text):
             continue
         text = text.upper() if uppercase else text
         if position + 1 < len(cue.words):
@@ -141,6 +192,8 @@ def to_ass(
     margin_v: int = 112,
     margin_h: int = 130,
     uppercase: bool = True,
+    alignment: int = POS_BOTTOM,
+    keywords_only: bool = False,
 ) -> str:
     """Готовый ASS: белый текст, акцентная караоке-подсветка, жирная обводка."""
     header = (
@@ -157,7 +210,7 @@ def to_ass(
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         "Style: Caption,{font},{size},{primary},{secondary},{outline_c},&H64000000,"
-        "-1,0,0,0,100,100,0,0,1,{outline},2,2,{mh},{mh},{mv},1\n"
+        "-1,0,0,0,100,100,0,0,1,{outline},2,{align},{mh},{mh},{mv},1\n"
         "\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
@@ -170,10 +223,11 @@ def to_ass(
         outline=outline,
         mh=margin_h,
         mv=margin_v,
+        align=alignment,
     )
     events = []
     for cue in cues:
-        text = cue_line(cue, uppercase=uppercase)
+        text = cue_line(cue, uppercase=uppercase, keywords_only=keywords_only)
         if not text.strip():
             continue
         events.append(
