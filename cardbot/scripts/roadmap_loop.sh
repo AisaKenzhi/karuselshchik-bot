@@ -56,12 +56,12 @@ while [ "$iter" -lt "$MAX_ITERS" ]; do
 
   echo "[loop] итерация $iter, лог: $log"
   if [ "$DRY" = 1 ]; then
-    echo "[dry-run] devin ${args[*]} --permission-mode smart --respect-workspace-trust false"
+    echo "[dry-run] devin ${args[*]} --permission-mode dangerous --respect-workspace-trust false"
     [ "$ONCE" = 1 ] && { echo "[loop] --once: выход после одной итерации"; exit 0; }
     continue
   fi
 
-  devin "${args[@]}" --permission-mode smart --respect-workspace-trust false >"$log" 2>&1
+  devin "${args[@]}" --permission-mode dangerous --respect-workspace-trust false >"$log" 2>&1
   rc=$?
 
   if [ ! -f "$STATE" ]; then
