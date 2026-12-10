@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import sqlite3
+from .plans import Plan
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 from .db import ClosingConnection
 
 ACTIONS = {
-    "pro": "выдал PRO",
+    str(Plan.PRO): "выдал PRO",
     "reset": "сбросил день",
     "forget": "стёр данные",
     "grant_stars": "PRO за звёзды",

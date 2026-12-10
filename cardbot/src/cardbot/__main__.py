@@ -9,6 +9,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand
 
+from .plans import PRO_COMMAND
 from .backup import run_backups
 from .bot import on_bot_error, router
 from .config import Settings
@@ -28,7 +29,7 @@ COMMANDS = [
     BotCommand(command="limit", description="Остаток на сегодня"),
     BotCommand(command="history", description="Последние карусели и ZIP"),
     BotCommand(command="ref", description="Пригласить друга"),
-    BotCommand(command="pro", description="PRO за звёзды или по коду"),
+    BotCommand(command=PRO_COMMAND, description="PRO за звёзды или по коду"),
     BotCommand(command="lang", description="Язык интерфейса"),
     BotCommand(command="styles", description="Шаблоны картинками"),
     BotCommand(command="cancel", description="Отменить"),

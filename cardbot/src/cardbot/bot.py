@@ -72,6 +72,7 @@ from .ocr import OcrError
 from .payments import STARS, pack_payload, parse_any_payload, price_for, pro_payload
 from .prefs import Prefs
 from .quota import _parse_day
+from .plans import PRO_COMMAND, PaymentKind, Plan
 from .service import (
     CIRCLE_ACCENT,
     App,
@@ -411,7 +412,7 @@ def _purge_history(app: App, user_id: int, keep: int = 20) -> None:
 
 
 def _quota_line(quota, until=None, lang: str = "ru") -> str:
-    if quota.plan == "pro":
+    if quota.plan == Plan.PRO:
         tail = f" до {until:%d.%m.%Y}" if until else ""
         return t(lang, "quota.pro", until=tail, used=quota.used, limit=quota.limit)
     return t(lang, "quota.free", remaining=quota.remaining, limit=quota.limit)
@@ -450,7 +451,7 @@ async def _require_subscription(
     channel = app.settings.required_channel
     user = user or message.from_user
     user_id = user.id
-    if not channel or app.quota.plan(user_id) == "pro":
+    if not channel or app.quota.plan(user_id) == Plan.PRO:
         return True
     if await is_subscribed(bot, channel, user_id) is not False:
         return True
@@ -637,8 +638,8 @@ async def on_stats(message: Message, app: App) -> None:
         format_stats(
             stats,
             payments=app.payments.count(),
-            pro=plans.get("pro", 0),
-            free=plans.get("free", 0),
+            pro=plans.get(Plan.PRO, 0),
+            free=plans.get(Plan.FREE, 0),
         )
     )
 
@@ -692,9 +693,9 @@ def admin_screen(
         return admin.user_card(app, int(parts[2])), None
     if section == "do" and len(parts) > 3:
         action, user_id = parts[2], int(parts[3])
-        if action == "pro":
+        if action == Plan.PRO:
             until = admin.grant_pro(app, user_id)
-            _audit(app, actor, "pro", user_id, f"до {until:%d.%m.%Y}")
+            _audit(app, actor, Plan.PRO, user_id, f"до {until:%d.%m.%Y}")
             return admin.user_card(app, user_id), f"PRO до {until:%d.%m.%Y}"
         if action == "reset":
             admin.clear_day(app, user_id)
@@ -1147,7 +1148,7 @@ async def on_limit(message: Message, app: App) -> None:
     )
 
 
-@router.message(Command("pro"))
+@router.message(Command(PRO_COMMAND))
 async def on_pro(message: Message, app: App) -> None:
     parts = (message.text or "").split(maxsplit=1)
     code = parts[1].strip() if len(parts) > 1 else ""
@@ -1244,7 +1245,7 @@ async def on_pack_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
         prices=[
             LabeledPrice(label=f"Пакет {settings.pack_size}", amount=settings.pack_stars)
         ],
-        start_parameter="pack",
+        start_parameter=str(PaymentKind.PACK),
     )
     await callback.answer("Счёт в чате выше.")
 
@@ -1263,7 +1264,7 @@ async def on_pro_buy(callback: CallbackQuery, app: App, bot: Bot) -> None:
         prices=[
             LabeledPrice(label=f"PRO {settings.pro_days} дней", amount=price)
         ],
-        start_parameter="pro",
+        start_parameter=str(PaymentKind.PRO),
     )
     await callback.answer("Счёт в чате выше.")
 
@@ -1295,7 +1296,7 @@ async def on_paid(message: Message, app: App) -> None:
     receipt_line = (
         f"Чек: <code>{html.escape(payment.telegram_payment_charge_id)}</code>"
     )
-    if kind == "pack":
+    if kind == PaymentKind.PACK:
         balance = app.quota.credits(message.from_user.id)
         if fresh:
             balance = app.quota.add_credits(message.from_user.id, count)
@@ -2253,7 +2254,7 @@ async def _render_carousel(
                 out_dir=out_dir,
                 theme=theme,
                 handle=app.handle,
-                with_watermark=app.quota.plan(user_id) != "pro",
+                with_watermark=app.quota.plan(user_id) != Plan.PRO,
                 min_chars=app.settings.min_source_chars,
                 max_cards=app.settings.max_cards,
                 size=size,
@@ -2673,7 +2674,7 @@ async def _redo_card(message: Message, app: App, data: dict, position: int, text
             theme=theme,
             handle=app.handle,
             size=size,
-            with_watermark=app.quota.plan(user_id) != "pro",
+            with_watermark=app.quota.plan(user_id) != Plan.PRO,
             cta=cta_text(cta_variant(user_id), THEMES[theme].cta),
             body_size=layout.get("body_size"),
             accent=app.brand.accent_text(user_id),
@@ -2796,7 +2797,7 @@ async def on_inline(query: InlineQuery, app: App, bot: Bot) -> None:
                 out_dir=out_dir,
                 theme="minimal",
                 handle=app.handle,
-                with_watermark=app.quota.plan(query.from_user.id) != "pro",
+                with_watermark=app.quota.plan(query.from_user.id) != Plan.PRO,
                 min_chars=app.settings.min_source_chars,
                 max_cards=min(app.settings.max_cards, 5),
                 size=(app.settings.card_width, app.settings.card_height),

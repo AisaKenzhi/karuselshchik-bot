@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from .plans import Plan
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -59,7 +60,7 @@ def weekly_text(made: int, remaining: int, plan: str) -> str:
             f"📊 Неделя: ты собрал {made} {carousels_word(made)}. "
             f"На сегодня осталось {remaining}."
         )
-    if plan == "pro":
+    if plan == Plan.PRO:
         return body + "\nPRO действует, лимит большой — можно не экономить."
     return body + "\nОдно сообщение с текстом — и карусель готова за минуту."
 

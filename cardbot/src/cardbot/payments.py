@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import sqlite3
+from .plans import PaymentKind
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,7 +46,7 @@ def pro_payload(user_id: int, days: int) -> str:
 def parse_payload(payload: str) -> tuple[int, int] | None:
     """Возвращает (user_id, days) или None, если payload не наш."""
     head, _, rest = payload.partition(":")
-    if head != "pro" or not rest:
+    if head != PaymentKind.PRO or not rest:
         return None
     raw_user, _, raw_days = rest.partition(":")
     if not raw_days or ":" in raw_days:
@@ -75,7 +76,7 @@ def parse_any_payload(payload: str) -> tuple[str, int, int] | None:
     pro — количество дней, pack — количество генераций.
     """
     head, _, rest = payload.partition(":")
-    if head not in ("pro", "pack") or not rest:
+    if head not in (PaymentKind.PRO, PaymentKind.PACK) or not rest:
         return None
     raw_user, _, raw_count = rest.partition(":")
     if not raw_count or ":" in raw_count:

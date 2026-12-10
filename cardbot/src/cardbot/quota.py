@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .plans import Plan
+
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -9,8 +11,8 @@ from pathlib import Path
 
 from .db import open_db
 
-FREE = "free"
-PRO = "pro"
+FREE = Plan.FREE
+PRO = Plan.PRO
 PLANS = (FREE, PRO)
 _USER_IDS = "SELECT user_id FROM users UNION SELECT user_id FROM usage"
 

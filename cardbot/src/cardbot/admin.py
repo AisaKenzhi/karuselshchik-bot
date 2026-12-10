@@ -25,6 +25,7 @@ from .metrics import (
     QUOTA_REFUSED,
     funnel_report,
 )
+from .plans import Plan
 from .quota import PRO
 from .service import BONUS_DAYS, BONUS_INVITES, App
 
@@ -89,7 +90,7 @@ def _counts(app: App) -> dict[str, int]:
     plans = app.quota.plan_counts()
     return {
         "users": app.quota.users_total(),
-        "pro": plans.get(PRO, 0),
+        str(Plan.PRO): plans.get(PRO, 0),
         "carousels": stats.get(CAROUSEL, 0),
         "circles": stats.get(CIRCLE, 0),
         "refused": stats.get(QUOTA_REFUSED, 0),
@@ -108,12 +109,12 @@ def overview(app: App) -> Screen:
     codes, used_codes = app.referrals.stats()
     db_size = app.settings.db_path.stat().st_size if app.settings.db_path.exists() else 0
     data_size, data_files = _dir_size(app.settings.data_dir)
-    free = max(0, c["users"] - c["pro"])
+    free = max(0, c["users"] - c[str(Plan.PRO)])
     lines = [
         "🛠 Админ-панель",
         f"Статус: онлайн · аптайм {uptime()}",
         "",
-        f"👥 Пользователей: {c['users']} (PRO {c['pro']}, бесплатных {free})",
+        f"👥 Пользователей: {c['users']} (PRO {c[str(Plan.PRO)]}, бесплатных {free})",
         f"Сегодня: действий {actions} · активных {active}",
         "",
         f"📸 Карусели: {c['carousels']} · 🎬 Кружки: {c['circles']}",
