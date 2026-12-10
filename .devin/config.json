@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Exec(git)",
+      "Exec(.venv/bin/python)",
+      "Exec(.venv/bin/ruff)",
+      "Exec(python3)",
+      "Exec(python)",
+      "Exec(ruff)",
+      "Exec(cp)",
+      "Exec(mkdir)",
+      "Exec(ls)",
+      "Exec(cat)",
+      "Exec(sed)",
+      "Exec(echo)",
+      "Exec(timeout)",
+      "Exec(head)",
+      "Exec(tail)",
+      "Exec(wc)",
+      "Exec(diff)",
+      "Exec(test)",
+      "Read(**)",
+      "Write(/home/aisa/karuselshchik-bot/**)",
+      "Write(/tmp/**)"
+    ],
+    "deny": [
+      "Exec(rm)",
+      "Exec(sudo)"
+    ]
+  }
+}
