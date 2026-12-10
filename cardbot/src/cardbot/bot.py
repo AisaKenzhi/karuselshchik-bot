@@ -306,12 +306,14 @@ def _remembered_id(message) -> str:
     return message.photo[-1].file_id
 
 
-def after_carousel_keyboard(app: App) -> InlineKeyboardMarkup:
+def after_carousel_keyboard(app: App, item_id: int | None = None) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="🆕 Ещё одну", callback_data="again")
     builder.button(text="🔁 Другая тема", callback_data="menu:carousel")
     builder.button(text="✏️ Переделать карточку", callback_data="redo")
     builder.button(text="🎬 Сделать кружок", callback_data="menu:circle")
+    if item_id is not None:
+        builder.button(text="📢 В витрину", callback_data=f"showcase:offer:{item_id}")
     builder.row(
         InlineKeyboardButton(
             text="📤 В инлайн-режиме",
@@ -1437,6 +1439,84 @@ async def on_mod_dismiss(callback: CallbackQuery, app: App) -> None:
     await callback.answer("Жалоба отклонена.")
 
 
+@router.callback_query(F.data.startswith("showcase:offer:"))
+async def on_showcase_offer(callback: CallbackQuery, app: App) -> None:
+    """Автор сам нажал «В витрину» — это и есть согласие (R4.8)."""
+    item_id = int(callback.data.removeprefix("showcase:offer:"))
+    item = app.library.get(item_id, callback.from_user.id)
+    if item is None:
+        await callback.answer("Эта карусель не твоя или уже удалена.", show_alert=True)
+        return
+    from .showcase import Showcase
+
+    showcase = Showcase(app.settings.db_path)
+    showcase.add(item_id, callback.from_user.id, item.title, item.theme, item.file_ids)
+    await callback.answer("Карусель в витрине — спасибо! Убрать можно в /history.")
+    # кнопка больше не нужна — перерисуем без неё
+    try:
+        await callback.message.edit_reply_markup(
+            reply_markup=after_carousel_keyboard(app)
+        )
+    except Exception:  # noqa: BLE001 - сообщение могло устареть
+        pass
+
+
+@router.message(F.text == "/showcase")
+async def on_showcase(message: Message, app: App, bot: Bot) -> None:
+    """Витрина: лучшие карусели по согласию авторов + кнопка «такую же»."""
+    if not addressed_to_bot(message, app.settings.bot_username):
+        return
+    from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+    from .moderation import Moderation
+    from .showcase import Showcase
+
+    showcase = Showcase(app.settings.db_path)
+    mod = Moderation(app.settings.db_path)
+    items = [it for it in showcase.latest(5) if not mod.is_hidden(it.item_id)]
+    if not items:
+        await message.answer(
+            "Витрина пока пуста: собери карусель и нажми «📢 В витрину» — "
+            "твоя станет первой.",
+            reply_markup=menu_keyboard(app),
+        )
+        return
+    builder = InlineKeyboardBuilder()
+    for item in items:
+        await bot.send_media_group(
+            message.chat.id,
+            media=[
+                InputMediaPhoto(media=fid) for fid in item.file_ids[:10]
+            ],
+        )
+        theme_name = THEMES[item.theme].name if item.theme in THEMES else item.theme
+        builder.button(
+            text=f"🎨 Такую же: «{item.title[:30]}» ({theme_name})",
+            callback_data=f"showcase:use:{item.theme}",
+        )
+    builder.adjust(1)
+    await message.answer(
+        f"Витрина: {showcase.count()} каруселей от авторов. Понравилась — жми кнопку, "
+        "соберу твою на том же шаблоне:",
+        reply_markup=builder.as_markup(),
+    )
+
+
+@router.callback_query(F.data.startswith("showcase:use:"))
+async def on_showcase_use(callback: CallbackQuery, app: App, state: FSMContext) -> None:
+    """«Сделать такую же»: шаблон предвыбран, осталось прислать текст."""
+    theme = callback.data.removeprefix("showcase:use:")
+    if theme not in THEMES:
+        await callback.answer("Этот шаблон больше недоступен.", show_alert=True)
+        return
+    await state.update_data(theme=theme)
+    await state.set_state(Flow.text)
+    await callback.message.answer(
+        f"Шаблон «{THEMES[theme].name}» выбран. Пришли текст — соберу такую же."
+    )
+    await callback.answer()
+
+
 @router.callback_query(F.data == "menu:home")
 async def on_home(callback: CallbackQuery, app: App, state: FSMContext) -> None:
     await state.clear()
@@ -2172,7 +2252,7 @@ async def _render_carousel(
     )
     file_ids = tuple(_remembered_id(item) for item in sent)
     if file_ids:
-        app.library.add(
+        item_id = app.library.add(
             user_id,
             result.deck.title,
             theme,
@@ -2199,7 +2279,7 @@ async def _render_carousel(
         f"{_quota_line(quota)}\n\n"
         f"В инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\n"
         "Забрать позже — /history.",
-        reply_markup=after_carousel_keyboard(app),
+        reply_markup=after_carousel_keyboard(app, item_id if file_ids else None),
     )
     await state.clear()
 

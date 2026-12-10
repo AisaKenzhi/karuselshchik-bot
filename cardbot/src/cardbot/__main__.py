@@ -21,6 +21,9 @@ from .retention import run_retention
 from .service import App
 
 COMMANDS = [
+    BotCommand(command="showcase", description="витрина лучших каруселей"),
+    BotCommand(command="substyle", description="стиль субтитров кружков"),
+    BotCommand(command="music", description="звук кружков: музыка/тишина"),
     BotCommand(command="start", description="Начать"),
     BotCommand(command="limit", description="Остаток на сегодня"),
     BotCommand(command="history", description="Последние карусели и ZIP"),
