@@ -22,7 +22,7 @@ async def on_video_carousel(callback: CallbackQuery, app: App, match) -> None:
     if item is None or not item.dir or not Path(item.dir).is_dir():
         await callback.answer(t(lang, "bot.video_net_dannyh"), show_alert=True)
         return
-    cards = sorted(Path(item.dir).glob("*.png"))
+    cards = sorted(Path(item.dir).glob("card_*.png"))
     if len(cards) < 2:
         await callback.answer(t(lang, "bot.video_net_dannyh"), show_alert=True)
         return
