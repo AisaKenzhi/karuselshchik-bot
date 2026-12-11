@@ -80,7 +80,7 @@ def test_search_screens_for_miss_and_hit(tmp_path):
 
 def test_user_card_shows_payment_pro_deadline_and_ban(tmp_path):
     app = _app(tmp_path)
-    until = app.quota.extend_pro(7, 10, now=datetime(2026, 12, 1, tzinfo=UTC))
+    until = app.quota.extend_pro(7, 10)  # от настоящего сейчас: дата-таймбомба вынесла тест 11.12.2026
     app.payments.record("charge-7", 7, 100, 30)
     app.quota.ban(7, "спам")
 
