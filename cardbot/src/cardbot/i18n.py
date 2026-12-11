@@ -1158,6 +1158,26 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Subtitle style: {style_label}. Applies to the next video notes.",
         "pl": "Styl napisów: {style_label}. Zastosuje się do następnych kółeczek.",
     },
+    "bot.video_sobirayu": {
+        "ru": "Собираю видео из карточек…",
+        "en": "Building the video from your cards…",
+        "pl": "Składam wideo z kart…",
+    },
+    "bot.video_gotovo": {
+        "ru": "Видео-карусель: {cards} слайдов, {seconds} с. Озвучка — в следующих версиях.",
+        "en": "Video carousel: {cards} slides, {seconds}s. Voiceover coming in a future version.",
+        "pl": "Wideo-karuzela: {cards} slajdów, {seconds} s. Lektor w następnych wersjach.",
+    },
+    "bot.video_net_dannyh": {
+        "ru": "Не нашёл файлы этой карусели — собери её заново, и видео получится.",
+        "en": "Can't find this carousel's files — rebuild it and the video will work.",
+        "pl": "Nie znajduję plików tej karuzeli — zbuduj ją od nowa i wideo się uda.",
+    },
+    "bot.video_ne_sobral": {
+        "ru": "Не собралось видео — попробуй ещё раз чуть позже.",
+        "en": "Video build failed — try again in a bit.",
+        "pl": "Wideo się nie złożyło — spróbuj ponownie za chwilę.",
+    },
     "bot.gotovo_kartochek_shablon": {
         "ru": "Готово: {cards} карточек {size_text}, шаблон «{theme_name}».\n{quota_line}\n\nВ инлайне: @{app.settings.bot_username} в любом чате отдаст эту карусель.\nЗабрать позже — /history.",
         "en": "Done: {cards} cards {size_text}, template «{theme_name}».\n{quota_line}\n\nInline: @{app.settings.bot_username}",

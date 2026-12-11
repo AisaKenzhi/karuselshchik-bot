@@ -96,6 +96,7 @@ from .handlers.pro import on_pro_trial as on_pro_trial
 from .handlers.pro import on_renew_stop as on_renew_stop
 from .handlers.redo import _redo_card as _redo_card
 from .handlers.redo import on_again as on_again
+from .handlers.videoops import on_video_carousel as on_video_carousel
 from .handlers.redo import on_redo as on_redo
 from .handlers.redo import on_redo_text as on_redo_text
 from .handlers.runtime import GROUP_TYPES as GROUP_TYPES

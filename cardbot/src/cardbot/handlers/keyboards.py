@@ -106,6 +106,7 @@ def after_carousel_keyboard(app: App, item_id: int | None = None) -> InlineKeybo
     builder.button(text="✏️ Переделать карточку", callback_data="redo")
     builder.button(text="🎬 Сделать кружок", callback_data="menu:circle")
     if item_id is not None:
+        builder.button(text="🎞 Видео-карусель", callback_data=f"video:{item_id}")
         builder.button(text="📢 В витрину", callback_data=f"showcase:offer:{item_id}")
     builder.row(
         InlineKeyboardButton(
