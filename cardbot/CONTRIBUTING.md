@@ -5,7 +5,7 @@
 ```bash
 cd cardbot
 python3 -m venv .venv
-.venv/bin/pip install -e ".[whisper]"
+.venv/bin/pip install -e ".[whisper,dev]"
 cp .env.example .env        # BOT_TOKEN от @BotFather
 .venv/bin/python -m cardbot
 ```
@@ -17,7 +17,6 @@ cp .env.example .env        # BOT_TOKEN от @BotFather
 
 ```bash
 .venv/bin/ruff check src tests
-.venv/bin/ruff check src tests
 TESSDATA_PREFIX=~/.tessdata .venv/bin/python -m pytest -m fast -q -n 8 --dist load   # быстрые, ~23 секунд
 TESSDATA_PREFIX=~/.tessdata .venv/bin/python -m pytest -q -n 8 --dist load           # всё, ~1.5 минуты
 ```
@@ -27,7 +26,7 @@ TESSDATA_PREFIX=~/.tessdata .venv/bin/python -m pytest -q -n 8 --dist load      
 `TESSDATA_PREFIX=~/.tessdata` (русские данные tesseract), иначе ложные падения.
 
 CI гоняет то же самое плюс `scripts/check_coverage.py` — гейт покрытия по модулям
-payments/referral/library/subscription (пороги 90/90/85/85, общий 80 %).
+payments/referral/library/subscription (пороги 90/90/85/85, общий 85 %).
 
 После изменения пользовательских текстов:
 
@@ -49,7 +48,8 @@ payments/referral/library/subscription (пороги 90/90/85/85, общий 80 
   Никаких «что-то пошло не так».
 - Секреты только в `.env`, в репозиторий не попадают.
 - Стиль: `ruff` с настройками из `pyproject.toml`; типы — по возможности, `Any` не по умолчанию.
-- Коммит: `cardbot: что сделано` в повелительном наклонении, одна мысль на коммит.
+- Коммит: короткая тема в повелительном наклонении, одна мысль на коммит; для роадмапа —
+  префикс пункта, например `R11.5: шаблоны issue и PR`.
 - Документация рядом с кодом обновляется в том же PR: `README.md`, `IMPROVEMENTS.md`.
 
 ## Перед релизом
