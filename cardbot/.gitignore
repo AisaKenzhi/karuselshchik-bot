@@ -16,3 +16,5 @@ out/
 .coverage
 htmlcov/
 *.egg-info/
+.env.test
+!docs/guide/*.mp4
