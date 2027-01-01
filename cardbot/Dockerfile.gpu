@@ -7,7 +7,7 @@
 # ускорение — за счёт float16 на видеокарте: транскрибация минутного кружка
 # уходит с секунд в доли секунды.
 
-FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+FROM nvidia/cuda:13.5.1-cudnn-runtime-ubuntu22.04
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
